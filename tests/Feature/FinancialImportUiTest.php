@@ -378,6 +378,28 @@ class FinancialImportUiTest extends TestCase
         $this->assertSame('2020-03-15', Collection::query()->sole()->allocations()->sole()->allocated_at->toDateString());
     }
 
+    public function test_collection_owner_can_be_mapped_by_rut_instead_of_id(): void
+    {
+        $owner = Propietario::factory()->create(['rut' => '12.345.678-5']);
+        $charge = PartnerCharge::factory()->create([
+            'propietario_id' => $owner->id, 'amount' => '100.00', 'paid_amount' => 0, 'imputation_date' => '2020-01-01',
+        ]);
+        $this->uploadCollection(['rut' => '12.345.678-5'])
+            ->call('preview')->assertHasNoErrors()->assertSet('step', 3)
+            ->call('review')->set('confirmed', true)->call('execute')->assertSee('Creado (created)');
+        $this->assertSame($owner->id, Collection::query()->sole()->propietario_id);
+        $this->assertSame('40.00', $charge->refresh()->paid_amount);
+    }
+
+    public function test_collection_mapping_requires_owner_id_or_rut(): void
+    {
+        Propietario::factory()->create(['rut' => '12.345.678-5']);
+        $this->uploadCollection(['rut' => '12.345.678-5'])
+            ->set('mapping.propietario_id', '')->set('mapping.rut', '')
+            ->call('preview')->assertHasErrors('mapping');
+        $this->assertDatabaseCount('collections', 0);
+    }
+
     public function test_collection_manual_json_can_be_corrected_to_id_or_external_destination(): void
     {
         $owner = Propietario::factory()->create();

@@ -17,28 +17,36 @@ class ExpenseCategorySeeder extends Seeder
     {
         $categories = [
             [
-                'name' => 'Contador',
-                'description' => 'Honorarios contables, balances y cumplimiento tributario.',
-            ],
-            [
-                'name' => 'Trámites',
-                'description' => 'Gestiones notariales, inscripciones y permisos.',
-            ],
-            [
-                'name' => 'Impuestos',
-                'description' => 'Contribuciones, tasas y obligaciones fiscales del proyecto.',
-            ],
-            [
-                'name' => 'Legal',
-                'description' => 'Asesoría legal, revisión documental y representación.',
-            ],
-            [
                 'name' => 'Administración',
-                'description' => 'Gastos administrativos generales del loteo.',
+                'description' => 'Gestión comunitaria y gastos administrativos.',
             ],
             [
-                'name' => 'Mantención',
-                'description' => 'Conservación de caminos, cercos e infraestructura común.',
+                'name' => 'Contabilidad',
+                'description' => 'Honorarios contables, balances y declaraciones tributarias.',
+            ],
+            [
+                'name' => 'Ingeniería y estudios técnicos',
+                'description' => 'Topografía, ingeniería forestal, estudios de suelo y factibilidad.',
+            ],
+            [
+                'name' => 'Legal y notarial',
+                'description' => 'Abogados, escrituras, notaría y Conservador de Bienes Raíces.',
+            ],
+            [
+                'name' => 'Permisos y certificaciones',
+                'description' => 'Trámites ante organismos públicos y certificaciones.',
+            ],
+            [
+                'name' => 'Infraestructura',
+                'description' => 'Caminos, accesos, instalaciones y obras comunitarias.',
+            ],
+            [
+                'name' => 'Impuestos y gastos financieros',
+                'description' => 'Contribuciones, impuestos y comisiones bancarias.',
+            ],
+            [
+                'name' => 'Otros gastos',
+                'description' => 'Gastos no clasificados en las categorías anteriores.',
             ],
         ];
 

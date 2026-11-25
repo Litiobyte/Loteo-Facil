@@ -72,6 +72,7 @@ class DocumentManager extends Component
         }
         $this->files = [];
         $this->singleFile = null;
+        $this->dispatch('participation-documents-updated');
     }
 
     public function replace(int $documentId): void
@@ -81,6 +82,7 @@ class DocumentManager extends Component
         $this->validate(['replacement' => ['required', 'file']]);
         app(DocumentService::class)->replace(auth()->user(), $document, $this->replacement);
         $this->reset('replacement');
+        $this->dispatch('participation-documents-updated');
     }
 
     public function remove(int $documentId): void
@@ -89,6 +91,7 @@ class DocumentManager extends Component
         $document = $this->document($documentId);
         Gate::authorize('delete', $document);
         app(DocumentService::class)->unlink(auth()->user(), $document, $entity);
+        $this->dispatch('participation-documents-updated');
     }
 
     public function validateRequired(): bool

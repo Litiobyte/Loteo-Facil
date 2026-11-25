@@ -2,9 +2,13 @@
 
 namespace App\Filament\Admin\Pages\Imports;
 
+use App\Domain\Expenses\Enums\ExpenseDistributionType;
+use App\Domain\Imports\Services\ExpenseCategoryResolver;
+use App\Domain\Imports\Services\FinancialExpenseImportService;
 use App\Domain\Imports\Services\FinancialImportService;
 use App\Domain\Imports\Services\ImportDefinition;
 use App\Domain\Imports\Services\TabularFileReader;
+use App\Jobs\ExecuteFinancialImport;
 use App\Models\CommunitySetting;
 use App\Models\DataImport;
 use Filament\Notifications\Notification;
@@ -47,6 +51,29 @@ class ImportFinancial extends ImportWizard
         abort_unless(in_array($type, ['adjustments', 'openings', 'expenses', 'charges', 'collections'], true), 422);
         $this->financialType = $type;
         $this->resetValidation();
+    }
+
+    public function editRow(int $rowId): void
+    {
+        parent::editRow($rowId);
+        if ($this->financialType === 'expenses'
+            && FinancialExpenseImportService::confirmsCurrentDataDistribution($this->editingData['distribuir_con_datos_actuales'] ?? null)) {
+            $this->editingData['distribuir_con_datos_actuales'] = 'sí';
+        }
+    }
+
+    /** @return array<int|string, string> nombre => nombre; la columna del archivo trae nombres, no IDs. */
+    public function expenseCategoryOptions(): array
+    {
+        return app(ExpenseCategoryResolver::class)->options();
+    }
+
+    /** @return array<string, string> */
+    public function expenseDistributionOptions(): array
+    {
+        return collect(ExpenseDistributionType::cases())
+            ->mapWithKeys(fn (ExpenseDistributionType $type): array => [$type->value => $type->getLabel()])
+            ->all();
     }
 
     public static function canAccess(): bool
@@ -147,6 +174,7 @@ class ImportFinancial extends ImportWizard
     public function preview(): void
     {
         abort_unless($this->step === 2, 403);
+        set_time_limit(600);
         $import = $this->getImport();
         $this->resetValidation();
         DB::transaction(function () use ($import): void {
@@ -163,12 +191,15 @@ class ImportFinancial extends ImportWizard
                 }
             }
             $required = match ($this->financialType) {
-                'collections' => ['source', 'movement_type', 'external_id', 'mode', 'propietario_id', 'amount', 'collection_date', 'collection_method'],
+                'collections' => ['source', 'movement_type', 'external_id', 'mode', 'amount', 'collection_date', 'collection_method'],
                 'charges' => ['source', 'movement_type', 'external_id', 'mode', 'propietario_id', 'amount', 'origin_date'],
                 'expenses' => ['source', 'movement_type', 'external_id', 'title', 'expense_category_id', 'expense_date', 'amount', 'distribution_type', 'mode'],
                 'openings' => ['source', 'movement_type', 'external_id', 'propietario_id', 'cutoff_date', 'opening_debt', 'opening_credit', 'information_source'],
                 default => ['source', 'movement_type', 'external_id', 'propietario_id', 'amount', 'effective_date'],
             };
+            if ($this->financialType === 'collections' && ! isset($selected['propietario_id']) && ! isset($selected['rut'])) {
+                throw ValidationException::withMessages(['mapping' => 'Mapee el ID del propietario o su RUT; uno de los dos es obligatorio.']);
+            }
             if (count(array_unique($selected)) !== count($selected)
                 || array_diff($required, array_keys($selected)) !== []) {
                 throw ValidationException::withMessages(['mapping' => 'Mapee todos los campos obligatorios sin reutilizar columnas.']);
@@ -215,7 +246,7 @@ class ImportFinancial extends ImportWizard
     {
         abort_unless($this->step === 3 && $this->editingRowId !== null, 403);
         $import = $this->getImport();
-        $this->validate(['editingData.*' => ['nullable', 'string']]);
+        $this->validate(['editingData.*' => ['nullable']]);
         DB::transaction(function () use ($import): void {
             $import = DataImport::query()->lockForUpdate()->findOrFail($import->id);
             abort_unless($import->status === 'preview', 403);
@@ -238,10 +269,23 @@ class ImportFinancial extends ImportWizard
             if (in_array($import->status, ['completed', 'completed_with_errors'], true)) {
                 return;
             }
-            abort_unless($import->status === 'preview', 403);
-            app(FinancialImportService::class)->execute($import, auth()->user());
-            $this->refreshResults($import);
+            if (in_array($import->status, ['queued', 'processing'], true)) {
+                throw ValidationException::withMessages(['confirmed' => 'El lote ya está en cola o en procesamiento.']);
+            }
+            abort_unless(in_array($import->status, ['preview', 'execution_failed'], true), 403);
+            $failedOnly = $import->status === 'execution_failed'
+                && $import->rows()->whereIn('result', ['created', 'skipped'])->exists();
+            $import->update(['status' => 'queued']);
+            $job = ExecuteFinancialImport::dispatch($import->id, (int) auth()->id(), $failedOnly);
+            if (config('queue.default') !== 'database') {
+                $job->afterCommit();
+            }
         });
+        $this->confirmed = false;
+        Notification::make()
+            ->title('Lote financiero en cola')
+            ->body('La importación se ejecutará en segundo plano. La página se actualizará automáticamente; no se registrarán movimientos si una fila falla.')
+            ->info()->send();
     }
 
     public function retryFailed(): void
@@ -251,26 +295,22 @@ class ImportFinancial extends ImportWizard
         $this->validate(['confirmed' => ['accepted']], ['confirmed.accepted' => 'Confirme el reintento de las filas fallidas.']);
         DB::transaction(function () use ($import): void {
             $import = DataImport::query()->lockForUpdate()->findOrFail($import->id);
+            if (in_array($import->status, ['queued', 'processing'], true)) {
+                throw ValidationException::withMessages(['confirmed' => 'El lote ya está en cola o en procesamiento.']);
+            }
             abort_unless(in_array($import->status, ['completed', 'completed_with_errors'], true)
                 && $import->rows()->where('result', 'failed')->exists(), 403);
-            app(FinancialImportService::class)->execute($import, auth()->user(), true);
-            $this->refreshResults($import);
+            $import->update(['status' => 'queued']);
+            $job = ExecuteFinancialImport::dispatch($import->id, (int) auth()->id(), true);
+            if (config('queue.default') !== 'database') {
+                $job->afterCommit();
+            }
         });
-    }
-
-    private function refreshResults(DataImport $import): void
-    {
-        $counts = $import->rows()->get(['result'])->countBy('result');
-        $import->update([
-            'created_count' => $counts['created'] ?? 0, 'skipped_count' => $counts['skipped'] ?? 0,
-            'updated_count' => 0, 'error_count' => ($counts['failed'] ?? 0) + ($counts['conflict'] ?? 0),
-            'status' => (($counts['failed'] ?? 0) + ($counts['conflict'] ?? 0)) > 0 ? 'completed_with_errors' : 'completed', 'executed_at' => now(),
-        ]);
         $this->confirmed = false;
-        $this->resetPage();
-        Notification::make()->title($import->error_count ? 'Lote financiero con errores' : 'Importación financiera completada')
-            ->body("Creados: {$import->created_count} · Omitidos: {$import->skipped_count} · Fallidos: ".($counts['failed'] ?? 0).' · Conflictos (revisión manual): '.($counts['conflict'] ?? 0))
-            ->success($import->error_count === 0)->warning($import->error_count > 0)->send();
+        Notification::make()
+            ->title('Reintento en cola')
+            ->body('Las filas fallidas se reintentarán en segundo plano; los resultados confirmados no se modifican.')
+            ->info()->send();
     }
 
     public function downloadTemplate(string $format): Response

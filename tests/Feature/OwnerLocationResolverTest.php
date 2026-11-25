@@ -88,6 +88,25 @@ class OwnerLocationResolverTest extends TestCase
         $this->assertSame($this->comunaValparaiso, $resolved['data']['comuna_id']);
     }
 
+    public function test_ambiguous_national_comuna_resolves_within_resolved_region(): void
+    {
+        $losLagos = Region::query()->where('nombre', 'Los Lagos')->firstOrFail();
+        $losRios = Region::query()->where('nombre', 'Los Ríos')->firstOrFail();
+        $llanquihueLosLagos = Comuna::query()->create(['region_id' => $losLagos->id, 'nombre' => 'Llanquihue']);
+        Comuna::query()->create(['region_id' => $losRios->id, 'nombre' => 'Llanquihue']);
+
+        $resolved = $this->resolver->resolve(['region_id' => 'Los Lagos', 'comuna_id' => 'Llanquihue']);
+        $this->assertSame([], $resolved['errors']);
+        $this->assertSame($llanquihueLosLagos->id, $resolved['data']['comuna_id']);
+
+        $resolved = $this->resolver->resolve(['comuna_id' => 'Llanquihue']);
+        $this->assertStringContainsString('ambigua', $resolved['errors'][0]);
+
+        $resolved = $this->resolver->resolve(['region_id' => 'Los Lagos', 'comuna_id' => 'Santiago']);
+        $this->assertSame(['La comuna "Santiago" no pertenece a la región "Los Lagos".'], $resolved['errors']);
+        $this->assertArrayNotHasKey('comuna_id', $resolved['data']);
+    }
+
     public function test_errors_report_missing_and_ambiguous_matches(): void
     {
         $resolved = $this->resolver->resolve(['region_id' => 'Aysén']);

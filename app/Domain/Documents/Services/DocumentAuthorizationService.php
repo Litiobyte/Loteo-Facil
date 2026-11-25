@@ -8,6 +8,7 @@ use App\Models\Document;
 use App\Models\Documentable;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
+use App\Models\ShareContribution;
 use App\Models\ShareHolding;
 use App\Models\ShareMovement;
 use App\Models\User;
@@ -43,7 +44,7 @@ class DocumentAuthorizationService
                     ->whereDoesntHave('links', fn (Builder $links) => $links->whereNot(
                         fn (Builder $valid) => $valid
                             ->whereHasMorph('documentable', [Propietario::class], fn (Builder $entity) => $entity->whereKey($ownerId))
-                            ->orWhereHasMorph('documentable', [ShareHolding::class, Collection::class, PartnerCharge::class], fn (Builder $entity) => $entity->where('propietario_id', $ownerId))
+                            ->orWhereHasMorph('documentable', [ShareHolding::class, ShareContribution::class, Collection::class, PartnerCharge::class], fn (Builder $entity) => $entity->where('propietario_id', $ownerId))
                             ->orWhereHasMorph('documentable', [ShareMovement::class], fn (Builder $entity) => $entity->whereIn(
                                 'share_holding_id', ShareHolding::query()->where('propietario_id', $ownerId)->select('id')
                             ))
@@ -68,7 +69,7 @@ class DocumentAuthorizationService
         return match (true) {
             $entity instanceof CommunitySetting => (int) $entity->getKey() === 1,
             $entity instanceof Propietario => $entity->getKey() === $ownerId,
-            $entity instanceof ShareHolding, $entity instanceof Collection, $entity instanceof PartnerCharge => $entity->propietario_id === $ownerId,
+            $entity instanceof ShareHolding, $entity instanceof ShareContribution, $entity instanceof Collection, $entity instanceof PartnerCharge => $entity->propietario_id === $ownerId,
             $entity instanceof ShareMovement => ShareHolding::query()->whereKey($entity->share_holding_id)->where('propietario_id', $ownerId)->exists(),
             default => false,
         };
@@ -105,7 +106,7 @@ class DocumentAuthorizationService
 
             return match (true) {
                 $entity instanceof Propietario => $entity->getKey() === $ownerId,
-                $entity instanceof ShareHolding, $entity instanceof Collection, $entity instanceof PartnerCharge => $entity->propietario_id === $ownerId,
+                $entity instanceof ShareHolding, $entity instanceof ShareContribution, $entity instanceof Collection, $entity instanceof PartnerCharge => $entity->propietario_id === $ownerId,
                 $entity instanceof ShareMovement => ShareHolding::query()->whereKey($entity->share_holding_id)->where('propietario_id', $ownerId)->exists(),
                 default => false,
             };

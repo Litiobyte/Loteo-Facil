@@ -108,7 +108,7 @@
                         <p>Una fila por saldo inicial: source, movement_type=initial_opening, external_id, propietario_id, cutoff_date, opening_debt, opening_credit e information_source son obligatorios. Indique deuda o crédito mayor que cero y use 0 en el otro campo; nunca ambos.</p>
                         <p>cutoff_date es la fecha diaria de corte. information_source debe describir el respaldo de donde proviene el saldo. Concepto, referencia y observaciones son opcionales.</p>
                         @elseif ($this->financialType === 'collections')
-                        <p>Una fila por recaudación documentada: source, movement_type=collection, external_id, propietario_id, collection_date, amount, collection_method y mode. Puede usar un mismo modo en toda la importación o mezclar modos por fila.</p>
+                        <p>Una fila por recaudación documentada: source, movement_type=collection, external_id, collection_date, amount, collection_method y mode. Debe mapear propietario_id o rut; uno de los dos, y puede mezclar modos por fila. Si vienen ambos deben coincidir.</p>
                         @elseif ($this->financialType === 'expenses')
                         <p>Una fila por gasto: source, movement_type=expense, external_id, title, expense_category_id, expense_date, amount, distribution_type y mode. Categoría y proveedor usan IDs existentes. Modalidades: register_only (solo registrar), distribute (datos actuales) y explicit (cobros históricos explícitos).</p>
                         <p>La columna charges contiene una lista JSON; cada objeto requiere external_id, propietario_id y amount como texto. En CSV entrecomille toda la celda y duplique las comillas internas; en XLSX use una celda de texto. Puede corregir el JSON antes de ejecutar.</p>
@@ -400,7 +400,7 @@
         @elseif ($step === 3 && $import)
             @include('filament.admin.pages.imports.preview')
         @elseif ($import)
-            <div class="lf-import-preview">
+            <div class="lf-import-preview" @if ($import && in_array($import->status, ['queued', 'processing'], true)) wire:poll.2s @endif>
                 <section class="lf-import-preview-card" aria-labelledby="import-execution-title">
                     <header class="lf-import-preview-header">
                         <div>
@@ -414,7 +414,21 @@
                             {{ \App\Filament\Admin\Pages\Imports\ImportHistory::statusLabel($import->status) }}
                         </x-filament::badge>
 
-                        @if ($import->status === 'preview')
+                        @if (in_array($import->status, ['queued', 'processing'], true))
+                            <x-filament::callout
+                                color="info"
+                                icon="heroicon-o-arrow-path"
+                                heading="{{ $import->status === 'queued' ? 'Lote en cola' : 'Procesando lote' }}"
+                                description="La importación se ejecuta en segundo plano con atomicidad completa: si una fila falla, no se registra ningún movimiento. Esta página se actualiza automáticamente."
+                            />
+                        @elseif ($import->status === 'execution_failed')
+                            <x-filament::callout
+                                color="danger"
+                                icon="heroicon-o-x-circle"
+                                heading="Fallo de ejecución del lote"
+                                description="La ejecución falló sin confirmar movimientos nuevos. Si ya existían filas confirmadas, se conservaron y solo se reintentarán las fallidas."
+                            />
+                        @elseif ($import->status === 'preview')
                             <x-filament::callout
                                 color="warning"
                                 icon="heroicon-o-exclamation-triangle"
@@ -483,7 +497,7 @@
                         <x-filament::button type="button" color="gray" outlined icon="heroicon-o-arrow-down-tray" wire:click="downloadReport(false)">Descargar reporte completo</x-filament::button>
                         <x-filament::button type="button" color="gray" outlined icon="heroicon-o-arrow-down-tray" wire:click="downloadReport(true)">Descargar errores</x-filament::button>
                     </div>
-                    @if ($import->status === 'preview')
+                    @if (in_array($import->status, ['preview', 'execution_failed'], true))
                         <form wire:submit="execute" class="lf-import-preview-confirmation">
                             <div class="lf-import-preview-field">
                                 <p>{{ $type === 'financial' ? 'Se confirma el lote completo de forma atómica. Si una fila falla, no se registra ningún movimiento nuevo. No hay reversión destructiva.' : 'Solo se ejecutarán filas válidas; las rechazadas permanecerán en el reporte. No hay eliminación ni reversión masiva.' }}</p>
@@ -495,17 +509,19 @@
                             </div>
 
                             <div wire:loading wire:target="execute" role="status">
-                                <span>Procesamiento en curso. No cierre esta página.</span>
+                                <span>Encolando el lote. La ejecución continúa en segundo plano.</span>
                             </div>
 
                             <div class="lf-import-preview-actions">
                                 <p>Paso final: confirme para ejecutar la importación.</p>
                                 <x-filament::badge color="info" icon="heroicon-o-arrow-path" wire:loading wire:target="execute">
-                                    <span wire:loading wire:target="execute" role="status">Ejecutando importación…</span>
+                                    <span wire:loading wire:target="execute" role="status">Encolando importación…</span>
                                 </x-filament::badge>
-                                <x-filament::button type="submit" icon="heroicon-o-rocket-launch" wire:loading.attr="disabled" wire:target="execute">Ejecutar importación</x-filament::button>
+                                <x-filament::button type="submit" icon="heroicon-o-rocket-launch" wire:loading.attr="disabled" wire:target="execute">{{ $import->status === 'execution_failed' ? 'Reintentar lote completo' : 'Ejecutar importación' }}</x-filament::button>
                             </div>
                         </form>
+                    @elseif (in_array($import->status, ['queued', 'processing'], true))
+                        <p role="status">La importación está {{ $import->status === 'queued' ? 'en cola' : 'en procesamiento' }}. El estado se actualiza automáticamente; puede volver más tarde.</p>
                     @else
                         <p>Ejecución finalizada. Los reportes permanecen disponibles para su revisión.</p>
                         @if ($type === 'financial' && $hasConflictRows)

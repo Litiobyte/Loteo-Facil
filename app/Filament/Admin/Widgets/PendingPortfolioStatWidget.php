@@ -10,9 +10,9 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class PendingPortfolioStatWidget extends StatsOverviewWidget
 {
-    protected static ?int $sort = 14;
+    protected static ?int $sort = 11;
 
-    protected int|string|array $columnSpan = 4;
+    protected int|string|array $columnSpan = ['md' => 4, '2xl' => 7];
 
     protected ?string $pollingInterval = '30s';
 

@@ -11,6 +11,7 @@ use App\Domain\Imports\Services\FinancialExpenseImportService;
 use App\Domain\Imports\Services\FinancialImportService;
 use App\Domain\Imports\Services\HistoricalOpeningService;
 use App\Domain\Statements\Services\PartnerStatementService;
+use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Models\Collection;
 use App\Models\DataImport;
 use App\Models\Expense;
@@ -21,8 +22,10 @@ use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
 use DomainException;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -80,6 +83,28 @@ class FinancialExpenseImportTest extends TestCase
         $this->assertFalse(Expense::query()->firstOrFail()->is_recurring);
     }
 
+    public function test_category_is_resolved_by_flexible_name(): void
+    {
+        $accounting = ExpenseCategory::factory()->create(['name' => 'Contabilidad', 'is_active' => true]);
+        ExpenseCategory::factory()->create(['name' => 'Mantención', 'is_active' => true]);
+        $data = $this->row(['expense_category_id' => 'contador']);
+        $result = app(FinancialImportService::class)->execute($this->batch([$data]), $this->actor);
+        $this->assertTrue($result['committed']);
+        $this->assertSame($accounting->id, Expense::query()->firstOrFail()->expense_category_id);
+    }
+
+    public function test_unknown_category_fails_listing_available_names(): void
+    {
+        ExpenseCategory::factory()->create(['name' => 'Contabilidad', 'is_active' => true]);
+        try {
+            app(FinancialExpenseImportService::class)->normalize($this->row(['expense_category_id' => 'Categoría inexistente']));
+            $this->fail('Se esperaba DomainException.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('no reconocida', $exception->getMessage());
+            $this->assertStringContainsString('Contabilidad', $exception->getMessage());
+        }
+    }
+
     public function test_explicit_charges_are_exact_idempotent_and_historical(): void
     {
         $data = $this->row(['mode' => 'explicit', 'charges' => [['external_id' => 'C1', 'propietario_id' => $this->owner->id, 'amount' => '75,50']]]);
@@ -116,6 +141,21 @@ class FinancialExpenseImportTest extends TestCase
         $this->assertSame('2020-02-10', $charge->imputation_date->toDateString());
         $this->assertSame('skipped', $service->execute($this->batch([$data]), $this->actor)['rows'][0]['status']);
         $this->assertDatabaseCount('partner_charges', 1);
+    }
+
+    public function test_distribution_confirmation_accepts_truthy_synonyms(): void
+    {
+        $service = app(FinancialImportService::class);
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        foreach (['true', 'TRUE', 'verdadero', '1', 'yes', 'on', 'si', 'sí'] as $confirmation) {
+            $data = $this->row([
+                'mode' => 'distribute',
+                'distribuir_con_datos_actuales' => $confirmation,
+                'external_id' => 'E-'.$confirmation,
+            ]);
+            $this->assertTrue($service->execute($this->batch([$data]), $this->actor)['committed'], $confirmation);
+        }
     }
 
     public function test_closed_expense_or_charge_period_rejects_batch(): void
@@ -270,6 +310,27 @@ class FinancialExpenseImportTest extends TestCase
         app(MonthlyClosingService::class)->closePeriod(2020, 2);
         $this->expectException(DomainException::class);
         app(FinancialExpenseImportService::class)->distributeRegisteredExpense($expense, $this->actor, true);
+    }
+
+    public function test_ui_distribute_action_uses_authorized_path_for_blocked_expense(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $importer = app(FinancialImportService::class);
+        $this->assertTrue($importer->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $expense = Expense::query()->firstOrFail();
+        $this->assertTrue($expense->historical_distribution_blocked);
+
+        $this->actingAs($this->actor);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ListExpenses::class)
+            ->callTableAction('distribute_expense', $expense)
+            ->assertHasNoTableActionErrors();
+
+        $this->assertTrue($expense->fresh()->historical_distribution_blocked);
+        $charge = $expense->charges()->firstOrFail();
+        $this->assertSame('2020-02-10', $charge->imputation_date->toDateString());
+        $this->assertNotEmpty($charge->distribution_snapshot);
     }
 
     public function test_legacy_charge_uses_expense_due_date_for_statement_closing_and_structural_guard(): void

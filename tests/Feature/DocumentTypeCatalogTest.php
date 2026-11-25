@@ -17,14 +17,13 @@ class DocumentTypeCatalogTest extends TestCase
     public function test_catalog_seeding_is_idempotent_and_preserves_existing_settings(): void
     {
         $this->seed(DocumentTypeSeeder::class);
-        $type = DocumentType::query()->where('name', 'Factura')->firstOrFail();
+        $type = DocumentType::query()->where('name', 'Facturas y boletas')->firstOrFail();
         $type->update(['is_active' => false]);
         $count = DocumentType::count();
         $this->seed(DocumentTypeSeeder::class);
         $this->assertSame($count, DocumentType::count());
         $this->assertFalse($type->fresh()->is_active);
-        $this->assertDatabaseHas('document_type_modules', ['document_type_id' => $type->id, 'module_key' => 'finanzas']);
-    }
+        $this->assertDatabaseHas('document_type_modules', ['document_type_id' => $type->id, 'module_key' => 'finanzas']);    }
 
     public function test_type_with_soft_deleted_documents_cannot_be_deleted(): void
     {

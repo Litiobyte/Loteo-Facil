@@ -5,7 +5,6 @@ namespace App\Filament\Admin\Resources;
 use App\Domain\Owners\Services\ShareContributionService;
 use App\Filament\Admin\Resources\ShareContributionResource\Pages\ListShareContributions;
 use App\Filament\Forms\ChileanNumberInput;
-use App\Models\CommunitySetting;
 use App\Models\ShareContribution;
 use App\Models\ShareHolding;
 use App\Support\AdminTableColumns;
@@ -38,7 +37,7 @@ class ShareContributionResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        return static::canAccess() && CommunitySetting::current()->usesShares();
+        return false;
     }
 
     public static function getEloquentQuery(): Builder
@@ -75,7 +74,7 @@ class ShareContributionResource extends Resource
             ->visible(fn (ShareContribution $record): bool => $record->type !== 'correction')
             ->modalDescription('Ingrese el monto total correcto de este aporte. Se registra la diferencia como movimiento auditado; no cambia las acciones ni el registro original.')
             ->schema([
-                ChileanNumberInput::make('corrected_amount')->label('Monto total correcto')->required()->rules(['gte:0']),
+                ChileanNumberInput::make('corrected_amount')->decimalAmount()->label('Monto total correcto')->required()->rules(['gte:0']),
                 Textarea::make('reason')->label('Motivo de corrección')->required()->maxLength(1000),
                 Hidden::make('operation_key')->default(fn (): string => (string) Str::uuid()),
             ])

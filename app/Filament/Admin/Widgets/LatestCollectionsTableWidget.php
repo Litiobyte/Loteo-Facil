@@ -5,19 +5,44 @@ namespace App\Filament\Admin\Widgets;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Filament\Admin\Resources\CollectionResource;
 use App\Models\Collection;
-use Filament\Widgets\Widget;
+use Filament\Actions\Action;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Filament\Widgets\TableWidget;
 
-class LatestCollectionsTableWidget extends Widget
+class LatestCollectionsTableWidget extends TableWidget
 {
     protected static ?int $sort = 40;
 
-    protected string $view = 'filament.admin.widgets.latest-collections-table-widget';
-
     protected int|string|array $columnSpan = 'full';
 
-    protected ?string $pollingInterval = '60s';
+    public function table(Table $table): Table
+    {
+        return $table
+            ->heading('Últimas 7 recaudaciones')
+            ->records(fn (): array => $this->getRows())
+            ->columns([
+                TextColumn::make('id')->label('ID')->formatStateUsing(fn (int $state): string => '#'.$state),
+                TextColumn::make('owner_name')->label('Propietario'),
+                TextColumn::make('collection_date')->label('Fecha'),
+                TextColumn::make('collection_method')->label('Método'),
+                TextColumn::make('amount')->label('Monto')->money('CLP', locale: 'es_CL')->alignEnd(),
+                TextColumn::make('status_label')->label('Estado')->badge()->color(fn (array $record): string => $record['status_color'])->alignEnd(),
+            ])
+            ->headerActions([
+                Action::make('viewCollections')
+                    ->label('Ver todas las recaudaciones')
+                    ->url(fn (): string => CollectionResource::getUrl('index', [], true, 'admin'))
+                    ->color('info'),
+            ])
+            ->emptyStateHeading('No hay recaudaciones registradas.')
+            ->filters([])
+            ->searchable(false)
+            ->paginated(false)
+            ->poll('60s');
+    }
 
-    protected function getViewData(): array
+    private function getRows(): array
     {
         $rows = Collection::query()
             ->with('propietario')
@@ -38,10 +63,7 @@ class LatestCollectionsTableWidget extends Widget
             })
             ->all();
 
-        return [
-            'rows' => $rows,
-            'collectionsUrl' => CollectionResource::getUrl('index', [], true, 'admin'),
-        ];
+        return $rows;
     }
 
     private function statusLabel(CollectionStatus $status): string

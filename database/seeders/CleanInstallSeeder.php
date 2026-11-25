@@ -10,8 +10,9 @@ use Spatie\Permission\Models\Role;
 class CleanInstallSeeder extends Seeder
 {
     /**
-     * Instalación limpia: roles, datos de referencia y usuarios administradores,
-     * sin lotes, propietarios, gastos ni cobros de demostración.
+     * Instalación limpia: roles, datos de referencia, categorías de gastos,
+     * tipos de documentos y usuarios administradores, sin lotes, propietarios,
+     * gastos ni cobros de demostración.
      */
     public function run(): void
     {
@@ -19,6 +20,8 @@ class CleanInstallSeeder extends Seeder
         Role::findOrCreate('propietario', 'web');
 
         $this->call(RegionSeeder::class);
+        $this->call(ExpenseCategorySeeder::class);
+        $this->call(DocumentTypeSeeder::class);
 
         Etapa::query()->firstOrCreate(['numero' => 1], ['nombre' => 'Etapa 1']);
 

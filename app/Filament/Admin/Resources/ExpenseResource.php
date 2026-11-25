@@ -8,6 +8,7 @@ use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ChargeGenerationService;
 use App\Domain\Expenses\Services\ExpenseFundingPaymentService;
 use App\Domain\Expenses\Services\RecurringExpenseService;
+use App\Domain\Imports\Services\FinancialExpenseImportService;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\CreateExpense;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\EditExpense;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
@@ -453,13 +454,28 @@ class ExpenseResource extends Resource
                         ->icon('heroicon-o-calculator')
                         ->color('success')
                         ->authorize(fn (): bool => static::canAccess())
-                        ->visible(fn (Expense $record): bool => $record->status === ExpenseStatus::Registered)
+                        ->visible(fn (Expense $record): bool => $record->status === ExpenseStatus::Registered
+                            && (! $record->historical_distribution_blocked || auth()->user()?->hasRole('super_admin')))
                         ->modalHeading('Distribuir gasto entre propietarios')
-                        ->modalDescription(fn (Expense $record): string => 'Se generarán cobros automáticos para este gasto de $'.number_format((float) $record->amount, 0, ',', '.')." según el método de distribución configurado: {$record->distribution_type->getLabel()}.")
+                        ->modalDescription(fn (Expense $record): string => $record->historical_distribution_blocked
+                            ? 'Este gasto proviene de una importación histórica y requiere distribución autorizada: se usarán participaciones y datos vigentes como reconstrucción aproximada, no historia verificada.'
+                            : 'Se generarán cobros automáticos para este gasto de $'.number_format((float) $record->amount, 0, ',', '.')." según el método de distribución configurado: {$record->distribution_type->getLabel()}.")
                         ->modalSubmitActionLabel('Distribuir y generar cobros')
                         ->requiresConfirmation()
                         ->action(function (Expense $record): void {
                             try {
+                                if ($record->historical_distribution_blocked) {
+                                    app(FinancialExpenseImportService::class)
+                                        ->distributeRegisteredExpense($record, auth()->user(), true);
+                                    $count = $record->charges()->count();
+                                    Notification::make()
+                                        ->title('Gasto distribuido exitosamente')
+                                        ->body("Se generaron {$count} cobros como reconstrucción aproximada con datos vigentes.")
+                                        ->success()
+                                        ->send();
+
+                                    return;
+                                }
                                 $service = app(ChargeGenerationService::class);
                                 $charges = $service->generateChargesFromExpense($record);
 

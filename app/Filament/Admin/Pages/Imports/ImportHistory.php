@@ -66,7 +66,7 @@ class ImportHistory extends Page implements HasTable
             ])
             ->filters([
                 SelectFilter::make('type')->label('Tipo')->options(['owners' => 'Propietarios', 'lots' => 'Lotes', 'shares' => 'Acciones'] + (ImportFinancial::canAccess() ? ['financial' => 'Financiera'] : [])),
-                SelectFilter::make('status')->label('Estado')->options(collect(['uploaded', 'preview', 'completed', 'completed_with_errors'])->mapWithKeys(fn (string $state): array => [$state => self::statusLabel($state)])->all()),
+                SelectFilter::make('status')->label('Estado')->options(collect(['uploaded', 'preview', 'queued', 'processing', 'execution_failed', 'completed', 'completed_with_errors'])->mapWithKeys(fn (string $state): array => [$state => self::statusLabel($state)])->all()),
             ])
             ->recordActions([
                 Action::make('resume')->label('Abrir asistente')
@@ -93,6 +93,8 @@ class ImportHistory extends Page implements HasTable
     {
         return match ($status) {
             'uploaded' => 'Archivo cargado', 'preview' => 'Previsualizada (sin ejecutar)',
+            'queued' => 'En cola', 'processing' => 'Procesando',
+            'execution_failed' => 'Fallo de ejecución (sin movimientos)',
             'completed' => 'Completada', 'completed_with_errors' => 'Completada con errores',
             default => $status,
         };

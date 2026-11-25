@@ -35,6 +35,7 @@ class ImportDefinition
             'financial_collections' => [
                 'source' => 'Fuente', 'movement_type' => 'Tipo de movimiento (collection)',
                 'external_id' => 'ID externo de la recaudación', 'propietario_id' => 'ID propietario',
+                'rut' => 'RUT del propietario (obligatorio si no se indica ID propietario)',
                 'collection_date' => 'Fecha real del pago (AAAA-MM-DD)', 'amount' => 'Monto',
                 'collection_method' => 'Método de pago', 'reference' => 'Referencia', 'observations' => 'Observaciones',
                 'mode' => 'Modalidad (automatic, manual, unapplied)',
@@ -53,7 +54,7 @@ class ImportDefinition
             ],
             'financial_expenses' => [
                 'source' => 'Fuente', 'movement_type' => 'Tipo de movimiento (expense)', 'external_id' => 'ID externo del gasto',
-                'title' => 'Descripción del gasto', 'description' => 'Detalle', 'expense_category_id' => 'ID categoría',
+                'title' => 'Descripción del gasto', 'description' => 'Detalle', 'expense_category_id' => 'Categoría del gasto',
                 'supplier_id' => 'ID proveedor', 'expense_date' => 'Fecha original (AAAA-MM-DD)',
                 'due_date' => 'Vencimiento (AAAA-MM-DD)', 'amount' => 'Monto', 'distribution_type' => 'Tipo de distribución',
                 'mode' => 'Modalidad (register_only, distribute, explicit)',

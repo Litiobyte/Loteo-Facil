@@ -3,8 +3,10 @@
 namespace App\Filament\Admin\Widgets\Concerns;
 
 use App\Domain\Charges\Enums\ChargeStatus;
+use App\Models\CommunitySetting;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
+use Illuminate\Database\Eloquent\Builder;
 
 trait InteractsWithOwnerDelinquencyMetrics
 {
@@ -13,13 +15,21 @@ trait InteractsWithOwnerDelinquencyMetrics
      */
     protected function getOwnerDelinquencyMetrics(): array
     {
+        $settings = CommunitySetting::current();
         $activeOwnerIds = Propietario::query()
-            ->join('lote_propietario', 'lote_propietario.propietario_id', '=', 'propietarios.id')
-            ->join('lotes', 'lotes.id', '=', 'lote_propietario.lote_id')
-            ->where('lote_propietario.status', 'active')
-            ->where('lotes.estado', 'vendido')
-            ->select('propietarios.id')
-            ->distinct()
+            ->where(function (Builder $query) use ($settings): void {
+                if ($settings->usesLots()) {
+                    $query->whereHas('lotes', fn (Builder $lots) => $lots
+                        ->where('lote_propietario.status', 'active')
+                        ->where('lotes.estado', 'vendido'));
+                }
+
+                if ($settings->usesShares()) {
+                    $query->orWhereHas('shareHoldings', fn (Builder $holdings) => $holdings
+                        ->where('status', 'active')
+                        ->where('quantity', '>', 0));
+                }
+            })
             ->pluck('id');
 
         $activeOwnersCount = $activeOwnerIds->count();

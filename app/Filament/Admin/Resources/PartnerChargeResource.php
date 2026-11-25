@@ -166,25 +166,30 @@ class PartnerChargeResource extends Resource
                     ->label('Consolidación')
                     ->badge()
                     ->color('gray')
+                    ->toggleable()
                     ->state(fn (PartnerCharge $record): ?string => static::consolidationLabel($record)),
                 TextColumn::make('id')
                     ->label('ID')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('propietario.nombre')
                     ->label('Propietario')
                     ->state(fn (PartnerCharge $record): string => $record->propietario?->nombre_completo ?? '-')
                     ->url(fn (PartnerCharge $record): string => PropietarioResource::getUrl('edit', ['record' => $record->propietario_id]))
-                    ->searchable(['propietario.nombre', 'propietario.apellido'])
-                    ->sortable(),
+                    ->searchable(['nombre', 'apellido'])
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('expense.title')
                     ->label('Gasto relacionado')
                     ->url(fn (PartnerCharge $record): ?string => $record->expense_id ? ExpenseResource::getUrl('view', ['record' => $record->expense_id]) : null)
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('amount')
                     ->label('Monto del cobro')
                     ->money('CLP', locale: 'es_CL')
                     ->sortable()
+                    ->toggleable()
                     ->summarize(
                         Sum::make()
                             ->money('CLP', locale: 'es_CL'),
@@ -193,6 +198,7 @@ class PartnerChargeResource extends Resource
                     ->label('Total aplicado (pagos y ajustes)')
                     ->money('CLP', locale: 'es_CL')
                     ->sortable()
+                    ->toggleable()
                     ->summarize(
                         Sum::make()
                             ->money('CLP', locale: 'es_CL'),
@@ -200,17 +206,20 @@ class PartnerChargeResource extends Resource
                 TextColumn::make('collection_applied_amount')
                     ->label('Pagado con recaudaciones')
                     ->money('CLP', locale: 'es_CL')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('non_monetary_applied_amount')
                     ->label('Aplicado como ajuste no monetario')
                     ->money('CLP', locale: 'es_CL')
                     ->color(fn (mixed $state): string => (float) $state > 0 ? 'info' : 'gray')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('remaining_amount')
                     ->state(fn (PartnerCharge $record): string => $record->status === ChargeStatus::Consolidated ? '0' : $record->remaining_amount)
                     ->label('Saldo pendiente')
                     ->money('CLP', locale: 'es_CL')
                     ->sortable()
+                    ->toggleable()
                     ->summarize(
                         Sum::make()
                             ->money('CLP', locale: 'es_CL')
@@ -219,21 +228,25 @@ class PartnerChargeResource extends Resource
                 TextColumn::make('status')
                     ->label('Estado')
                     ->badge()
+                    ->toggleable()
                     ->formatStateUsing(fn (PartnerCharge $record): string => ChargeSettlementPresentation::statusLabel($record))
                     ->color(fn (ChargeStatus|string|null $state): string => static::getStatusColor($state)),
                 TextColumn::make('calculation_type')
                     ->label('Tipo de cálculo')
                     ->badge()
+                    ->toggleable()
                     ->formatStateUsing(fn (ExpenseDistributionType|string|null $state): string => static::getCalculationTypeLabel($state))
                     ->color(fn (ExpenseDistributionType|string|null $state): string => static::getCalculationTypeColor($state)),
                 TextColumn::make('percentage_applied')
                     ->label('% aplicado')
                     ->numeric(decimalPlaces: 2)
-                    ->suffix('%'),
+                    ->suffix('%')
+                    ->toggleable(),
                 TextColumn::make('due_date')
                     ->label('Fecha de vencimiento')
                     ->date('d/m/Y')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('created_at')
                     ->toggleable()
                     ->label('Fecha de creación')

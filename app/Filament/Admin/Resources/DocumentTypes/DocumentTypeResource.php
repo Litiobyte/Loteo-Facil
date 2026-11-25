@@ -33,6 +33,8 @@ class DocumentTypeResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Configuración';
 
+    protected static ?int $navigationSort = 10;
+
     protected static ?string $navigationLabel = 'Tipos de documentos';
 
     protected static ?string $modelLabel = 'Tipo de documento';

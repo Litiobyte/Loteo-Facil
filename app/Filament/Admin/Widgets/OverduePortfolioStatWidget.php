@@ -12,7 +12,7 @@ class OverduePortfolioStatWidget extends StatsOverviewWidget
 {
     protected static ?int $sort = 10;
 
-    protected int|string|array $columnSpan = 4;
+    protected int|string|array $columnSpan = ['md' => 4, '2xl' => 7];
 
     protected ?string $pollingInterval = '30s';
 

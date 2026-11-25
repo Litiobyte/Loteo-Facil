@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Domain\Documents\Services\DocumentService;
+use App\Domain\Owners\Services\CommunitySettingsService;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ViewCollection;
 use App\Filament\Admin\Resources\CommunitySettingResource\Pages\EditCommunitySettings;
 use App\Filament\Admin\Resources\ExpenseFundingPayments\Pages\ViewExpenseFundingPayment;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ViewExpense;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
+use App\Filament\Admin\Widgets\ParticipationHoldingsTable;
 use App\Filament\Owner\Pages\Dashboard;
 use App\Filament\Owner\Resources\Collections\Pages\ViewCollection as OwnerViewCollection;
 use App\Filament\Resources\Lotes\Pages\ViewLote;
@@ -33,6 +35,57 @@ use Tests\TestCase;
 
 class DocumentIntegrationTest extends TestCase
 {
+    public function test_document_failure_does_not_disguise_successful_participation_acquisition(): void
+    {
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        app(CommunitySettingsService::class)->update([
+            'mode' => 'shares', 'square_meters_per_share' => '800', 'share_precision' => 4, 'authorized_shares' => null,
+        ], 'Participaciones', $admin);
+        $owner = Propietario::factory()->create();
+        $type = DocumentType::create(['name' => 'Comprobante', 'default_visibility' => 'admin']);
+        $type->modules()->create(['module_key' => 'acciones']);
+        $this->mock(DocumentService::class)->shouldReceive('upload')->once()->andThrow(new \RuntimeException('Storage unavailable'));
+        Livewire::test(ManageShareHoldings::class)->callTableAction('acquire', data: [
+            'propietario_id' => $owner->id, 'quantity' => '2', 'amount' => '100',
+            'acquired_at' => today()->toDateString(), 'operation_key' => 'document-failure',
+            'receipt' => UploadedFile::fake()->createWithContent('comprobante.pdf', "%PDF-1.4\nfile"),
+            'document_type_id' => $type->id,
+        ])->assertHasNoTableActionErrors()->assertNotified('Operación registrada; comprobante pendiente');
+        $this->assertDatabaseCount('share_contributions', 1);
+        $this->assertDatabaseCount('share_holdings', 1);
+        $this->assertDatabaseCount('documents', 0);
+    }
+
+    public function test_participation_acquisition_receipt_uses_document_module(): void
+    {
+        $admin = User::factory()->create()->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        app(CommunitySettingsService::class)->update([
+            'mode' => 'shares', 'square_meters_per_share' => '800', 'share_precision' => 4, 'authorized_shares' => null,
+        ], 'Participaciones', $admin);
+        $owner = Propietario::factory()->create();
+        $type = DocumentType::create(['name' => 'Comprobante', 'default_visibility' => 'admin']);
+        $type->modules()->create(['module_key' => 'acciones']);
+        Livewire::test(ManageShareHoldings::class)->callTableAction('acquire', data: [
+            'propietario_id' => $owner->id, 'quantity' => '2', 'amount' => '100',
+            'acquired_at' => today()->toDateString(), 'operation_key' => 'document-acquisition',
+            'receipt' => UploadedFile::fake()->createWithContent('comprobante.pdf', "%PDF-1.4\nfile"),
+            'document_type_id' => $type->id,
+        ])->assertHasNoTableActionErrors();
+        $document = Document::query()->sole();
+        $movement = ShareMovement::query()->sole();
+        $this->assertDatabaseHas('documentables', [
+            'document_id' => $document->id, 'documentable_type' => $movement->getMorphClass(), 'documentable_id' => $movement->id,
+        ]);
+        Storage::disk('documents')->assertExists($document->file_path);
+        $this->assertStringStartsWith('communities/1/documents/', $document->file_path);
+        $this->assertDatabaseCount('collections', 0);
+        $this->assertDatabaseCount('partner_charges', 0);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -131,7 +184,7 @@ class DocumentIntegrationTest extends TestCase
         $url = route('documents.file', [$document, 'download']);
         $this->actingAs($admin);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        Livewire::test(ManageShareHoldings::class)->mountTableAction('history', $holding)->assertSeeLivewire(DocumentManager::class);
+        Livewire::test(ParticipationHoldingsTable::class, ['ownerId' => $source->id])->mountTableAction('history', $holding)->assertSeeLivewire(DocumentManager::class);
         $this->actingAs($source->user)->get($url)->assertOk();
         Livewire::test(DocumentManager::class, ['entity' => $movement, 'moduleKey' => 'acciones'])->assertSee('contrato.pdf');
         $this->actingAs($target->user)->get($url)->assertForbidden();

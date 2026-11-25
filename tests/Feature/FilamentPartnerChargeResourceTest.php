@@ -93,6 +93,43 @@ class FilamentPartnerChargeResourceTest extends TestCase
         $this->assertContains(PartnerChargeResource::class, $resources);
     }
 
+    public function test_cobro_table_search_finds_propietario_without_sql_error(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('admin'));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $charge = $this->createPartnerCharge();
+
+        $charge->propietario->update(['nombre' => 'Bastian', 'apellido' => 'Rojas']);
+
+        Livewire::test(ListPartnerCharges::class)
+            ->set('tableSearch', 'Bas')
+            ->assertOk()
+            ->assertSeeText('Bastian Rojas');
+
+        Livewire::test(ListPartnerCharges::class)
+            ->set('tableSearch', 'Rojas')
+            ->assertOk()
+            ->assertSeeText('Bastian Rojas');
+    }
+
+    public function test_all_cobro_table_columns_are_toggleable(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('admin'));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $table = Livewire::test(ListPartnerCharges::class)->assertOk()->instance()->getTable();
+
+        $this->assertTrue($table->hasColumnManager());
+
+        foreach ($table->getColumns() as $column) {
+            $this->assertTrue($column->isToggleable(), $column->getName());
+            $this->assertFalse($column->isToggledHidden(), $column->getName());
+        }
+    }
+
     private function createPartnerCharge(): PartnerCharge
     {
         $expense = Expense::factory()->create();

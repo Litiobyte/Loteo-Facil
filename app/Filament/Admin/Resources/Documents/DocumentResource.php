@@ -7,6 +7,7 @@ use App\Filament\Admin\Resources\CollectionResource;
 use App\Filament\Admin\Resources\Documents\Pages\ManageDocuments;
 use App\Filament\Admin\Resources\ExpenseFundingPayments\ExpenseFundingPaymentResource;
 use App\Filament\Admin\Resources\ExpenseResource;
+use App\Filament\Admin\Resources\ShareHoldingResource;
 use App\Filament\Resources\Lotes\LoteResource;
 use App\Models\Collection;
 use App\Models\Document;
@@ -16,6 +17,7 @@ use App\Models\ExpenseFundingPayment;
 use App\Models\Lote;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
+use App\Models\ShareContribution;
 use App\Models\ShareHolding;
 use App\Models\ShareMovement;
 use BackedEnum;
@@ -62,6 +64,7 @@ class DocumentResource extends Resource
                 Collection::class => ['propietario'],
                 PartnerCharge::class => ['propietario'],
                 ShareHolding::class => ['propietario'],
+                ShareContribution::class => ['propietario'],
                 ShareMovement::class => ['holding.propietario'],
             ])]);
     }
@@ -87,7 +90,7 @@ class DocumentResource extends Resource
                 $entity = $link->documentable;
                 $owner = match (true) {
                     $entity instanceof Propietario => $entity,
-                    $entity instanceof Collection, $entity instanceof PartnerCharge, $entity instanceof ShareHolding => $entity->propietario,
+                    $entity instanceof Collection, $entity instanceof PartnerCharge, $entity instanceof ShareHolding, $entity instanceof ShareContribution => $entity->propietario,
                     $entity instanceof ShareMovement => $entity->holding?->propietario,
                     default => null,
                 };
@@ -103,7 +106,7 @@ class DocumentResource extends Resource
                 ->query(fn (Builder $query, array $data): Builder => $query->when($data['value'] ?? null, fn (Builder $query, string $value): Builder => $query->whereHas('type.modules', fn (Builder $module) => $module->where('module_key', $value)))),
             SelectFilter::make('visibility')->label('Visibilidad')->options(['admin' => 'Administración', 'owner' => 'Propietario', 'community' => 'Comunidad', 'custom' => 'Personalizada']),
             SelectFilter::make('entity')->label('Entidad')->options([
-                Propietario::class => 'Propietario', ShareHolding::class => 'Participación', ShareMovement::class => 'Movimiento de acciones',
+                Propietario::class => 'Propietario', ShareHolding::class => 'Participación', ShareMovement::class => 'Movimiento de acciones', ShareContribution::class => 'Aporte por acciones',
                 Expense::class => 'Gasto', ExpenseFundingPayment::class => 'Egreso', Collection::class => 'Recaudación',
                 Lote::class => 'Lote',
             ])->query(fn (Builder $query, array $data): Builder => $query->when($data['value'] ?? null,
@@ -112,7 +115,7 @@ class DocumentResource extends Resource
                 ->options(fn (): array => Propietario::query()->orderBy('nombre')->get()->mapWithKeys(fn (Propietario $owner): array => [$owner->id => $owner->nombre_completo])->all())
                 ->query(fn (Builder $query, array $data): Builder => $query->when($data['value'] ?? null, fn (Builder $query, $ownerId): Builder => $query->whereHas('links', fn (Builder $links): Builder => $links
                     ->whereHasMorph('documentable', [Propietario::class], fn (Builder $entity) => $entity->whereKey($ownerId))
-                    ->orWhereHasMorph('documentable', [Collection::class, PartnerCharge::class, ShareHolding::class], fn (Builder $entity) => $entity->where('propietario_id', $ownerId))
+                    ->orWhereHasMorph('documentable', [Collection::class, PartnerCharge::class, ShareHolding::class, ShareContribution::class], fn (Builder $entity) => $entity->where('propietario_id', $ownerId))
                     ->orWhereHasMorph('documentable', [ShareMovement::class], fn (Builder $entity) => $entity->whereIn('share_holding_id', ShareHolding::query()->where('propietario_id', $ownerId)->select('id')))))),
             Filter::make('document_date')->schema([
                 DatePicker::make('from')->label('Desde'),
@@ -146,6 +149,8 @@ class DocumentResource extends Resource
             $entity instanceof Collection => CollectionResource::getUrl('view', ['record' => $entity]),
             $entity instanceof ExpenseFundingPayment => ExpenseFundingPaymentResource::getUrl('view', ['record' => $entity]),
             $entity instanceof Lote => LoteResource::getUrl('view', ['record' => $entity]),
+            $entity instanceof ShareContribution, $entity instanceof ShareHolding => ShareHoldingResource::getUrl('view', ['owner' => $entity->propietario_id]),
+            $entity instanceof ShareMovement => ShareHoldingResource::getUrl('view', ['owner' => $entity->holding->propietario_id]),
             default => null,
         };
     }

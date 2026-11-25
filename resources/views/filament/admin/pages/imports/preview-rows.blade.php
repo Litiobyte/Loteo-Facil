@@ -115,6 +115,52 @@
                                             <option value="unapplied">Sin aplicación (unapplied)</option>
                                         </x-filament::input.select>
                                     </x-filament::input.wrapper>
+                                @elseif ($type === 'financial' && $this->financialType === 'expenses' && $field === 'expense_category_id')
+                                    @php $categoryOptions = $this->expenseCategoryOptions(); @endphp
+                                    <label class="sr-only" for="correct-{{ $row->id }}-expense_category_id">{{ $label }} · Fila {{ $row->number }}</label>
+                                    <x-filament::input.wrapper>
+                                        <x-filament::input.select id="correct-{{ $row->id }}-expense_category_id" wire:model="editingData.expense_category_id" wire:key="correct-{{ $row->id }}-expense_category_id">
+                                            <option value="">Seleccione categoría</option>
+                                            @foreach ($categoryOptions as $categoryName)
+                                                <option value="{{ $categoryName }}">{{ $categoryName }}</option>
+                                            @endforeach
+                                        </x-filament::input.select>
+                                    </x-filament::input.wrapper>
+                                    @if (($editingData[$field] ?? '') !== '' && ! collect($categoryOptions)->contains(fn (string $name): bool => mb_strtolower($name) === mb_strtolower(trim((string) $editingData[$field]))))
+                                        <p class="text-sm text-danger-600 dark:text-danger-400">Valor original sin selección válida: {{ $editingData[$field] }}</p>
+                                    @endif
+                                @elseif ($type === 'financial' && $this->financialType === 'expenses' && $field === 'distribution_type')
+                                    <label class="sr-only" for="correct-{{ $row->id }}-distribution_type">{{ $label }} · Fila {{ $row->number }}</label>
+                                    <x-filament::input.wrapper>
+                                        <x-filament::input.select id="correct-{{ $row->id }}-distribution_type" wire:model="editingData.distribution_type" wire:key="correct-{{ $row->id }}-distribution_type">
+                                            <option value="">Seleccione tipo de distribución</option>
+                                            @foreach ($this->expenseDistributionOptions() as $distributionValue => $distributionLabel)
+                                                <option value="{{ $distributionValue }}">{{ $distributionLabel }} ({{ $distributionValue }})</option>
+                                            @endforeach
+                                        </x-filament::input.select>
+                                    </x-filament::input.wrapper>
+                                @elseif ($type === 'financial' && $this->financialType === 'expenses' && $field === 'mode')
+                                    <label class="sr-only" for="correct-{{ $row->id }}-mode">{{ $label }} · Fila {{ $row->number }}</label>
+                                    <x-filament::input.wrapper>
+                                        <x-filament::input.select id="correct-{{ $row->id }}-mode" wire:model="editingData.mode">
+                                            <option value="">Seleccione modalidad</option>
+                                            <option value="register_only">Registrar solo (register_only)</option>
+                                            <option value="distribute">Distribuir con datos actuales (distribute)</option>
+                                            <option value="explicit">Cobros explícitos (explicit)</option>
+                                        </x-filament::input.select>
+                                    </x-filament::input.wrapper>
+                                @elseif ($type === 'financial' && $this->financialType === 'expenses' && $field === 'distribuir_con_datos_actuales')
+                                    <label class="lf-import-inline-checkbox" for="correct-{{ $row->id }}-distribuir_con_datos_actuales">
+                                        <input
+                                            id="correct-{{ $row->id }}-distribuir_con_datos_actuales"
+                                            type="checkbox"
+                                            value="sí"
+                                            wire:model="editingData.distribuir_con_datos_actuales"
+                                            wire:key="correct-{{ $row->id }}-distribuir_con_datos_actuales"
+                                            aria-describedby="import-row-errors-{{ $row->id }}"
+                                        />
+                                        Confirmar reconstrucción aproximada (sí)
+                                    </label>
                                 @elseif ($type === 'financial' && $field === 'allocations')
                                     <label class="sr-only" for="correct-{{ $row->id }}-allocations">{{ $label }} · Fila {{ $row->number }}</label>
                                     <textarea id="correct-{{ $row->id }}-allocations" wire:model="editingData.allocations" rows="5" aria-describedby="import-row-errors-{{ $row->id }}"></textarea>

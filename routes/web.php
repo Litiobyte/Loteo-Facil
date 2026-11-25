@@ -3,6 +3,7 @@
 use App\Http\Controllers\CommunityLogoController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DocumentFileController;
+use App\Http\Controllers\ParticipationReceiptController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -25,3 +26,7 @@ Route::get('/documents/{document}/{action}', DocumentFileController::class)
     ->name('documents.file');
 
 Route::get('/community/logo', CommunityLogoController::class)->middleware('auth')->name('community.logo');
+
+Route::get('/participations/receipts/{contribution}/{action}', ParticipationReceiptController::class)
+    ->whereIn('action', ['preview', 'download'])
+    ->name('participations.receipt');

@@ -173,7 +173,7 @@ class FilamentExpenseResourcesTest extends TestCase
     public function test_financial_navigation_groups_and_order_are_configured_as_expected(): void
     {
         $this->assertSame('Finanzas', PartnerChargeResource::getNavigationGroup());
-        $this->assertSame('Finanzas', ExpenseCategoryResource::getNavigationGroup());
+        $this->assertSame('Configuración', ExpenseCategoryResource::getNavigationGroup());
         $this->assertSame('Finanzas', ExpenseResource::getNavigationGroup());
         $this->assertSame('Finanzas', CollectionResource::getNavigationGroup());
         $this->assertSame('Finanzas', ExpenseFundingPaymentResource::getNavigationGroup());

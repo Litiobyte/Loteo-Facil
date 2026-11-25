@@ -11,6 +11,7 @@ use App\Models\ExpenseFundingPayment;
 use App\Models\Lote;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
+use App\Models\ShareContribution;
 use App\Models\ShareHolding;
 use App\Models\ShareMovement;
 use App\Models\User;
@@ -46,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
             Propietario::class => Propietario::class,
             ShareHolding::class => ShareHolding::class,
             ShareMovement::class => ShareMovement::class,
+            ShareContribution::class => ShareContribution::class,
             Lote::class => Lote::class,
             Expense::class => Expense::class,
             ExpenseFundingPayment::class => ExpenseFundingPayment::class,

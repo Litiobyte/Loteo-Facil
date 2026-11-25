@@ -82,6 +82,9 @@ class OwnerLocationResolver
     }
 
     /**
+     * Resuelve la comuna priorizando el catálogo de la región ya resuelta:
+     * evita ambigüedades nacionales cuando el nombre es inequívoco dentro de la región.
+     *
      * @param  array<string, mixed>  $data
      * @return array{0: ?int, 1: ?string}
      */
@@ -91,15 +94,49 @@ class OwnerLocationResolver
         if ($value === null || trim((string) $value) === '') {
             return [null, null];
         }
-        [$comunaId, $error] = $this->resolveCatalogValue((string) $value, $this->comunas, 'Comuna');
-        if ($comunaId !== null && $regionId !== null) {
-            $catalogRegionId = (int) ($this->comunaRegion[$comunaId] ?? 0);
-            if ($catalogRegionId !== $regionId) {
-                return [null, 'La comuna "'.$this->comunas[$comunaId].'" no pertenece a la región "'.$this->regions[$regionId].'".'];
+        $trimmed = trim((string) $value);
+        if (ctype_digit($trimmed) || $regionId === null) {
+            [$comunaId, $error] = $this->resolveCatalogValue($trimmed, $this->comunas, 'Comuna');
+            $regionError = $this->comunaRegionError($comunaId, $regionId);
+            if ($regionError !== null) {
+                return [null, $regionError];
             }
+
+            return [$comunaId, $error];
         }
 
-        return [$comunaId, $error];
+        $regionalCatalog = $this->comunasByRegion[$regionId] ?? [];
+        $candidates = $this->matchName($trimmed, $regionalCatalog);
+        if (count($candidates) === 1) {
+            return [$candidates[0], null];
+        }
+        if (count($candidates) > 1) {
+            $names = implode(', ', array_map(fn (int $id): string => $regionalCatalog[$id], $candidates));
+
+            return [null, 'Comuna ambigua "'.$trimmed.'". Coincidencias: '.$names.'.'];
+        }
+
+        // Sin coincidencia en la región: distinguir comuna inexistente de comuna de otra región.
+        $candidates = $this->matchName($trimmed, $this->comunas);
+        if ($candidates !== []) {
+            return [null, $this->comunaRegionError($candidates[0], $regionId)];
+        }
+
+        return [null, 'Comuna "'.$trimmed.'" no encontrada.'];
+    }
+
+    /** Mensaje de pertenencia cuando la comuna resuelta es de otra región. */
+    private function comunaRegionError(?int $comunaId, ?int $regionId): ?string
+    {
+        if ($comunaId === null || $regionId === null) {
+            return null;
+        }
+        $catalogRegionId = (int) ($this->comunaRegion[$comunaId] ?? 0);
+        if ($catalogRegionId !== $regionId) {
+            return 'La comuna "'.$this->comunas[$comunaId].'" no pertenece a la región "'.$this->regions[$regionId].'".';
+        }
+
+        return null;
     }
 
     /**

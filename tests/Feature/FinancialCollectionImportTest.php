@@ -63,6 +63,59 @@ class FinancialCollectionImportTest extends TestCase
             'paid_amount' => 0, 'due_date' => $due, 'imputation_date' => $due]);
     }
 
+    public function test_method_accepts_case_accent_and_common_aliases(): void
+    {
+        $this->owner = Propietario::factory()->create(['rut' => '15.302.187-2']);
+        $charge = $this->charge('2026-01-01', 531);
+        $result = $this->runBatch([array_replace($this->row(), [
+            'source' => 'historico', 'external_id' => 'DEMO-R-RUT-0161', 'propietario_id' => '',
+            'rut' => '15.302.187-2', 'collection_date' => '2026-05-06', 'amount' => '531',
+            'collection_method' => 'transfer', 'reference' => 'REC-RUT-0161', 'mode' => 'Automatica',
+        ])]);
+        $this->assertTrue($result['committed'], json_encode($result));
+        $payment = Collection::query()->sole();
+        $this->assertSame('transferencia', $payment->collection_method->value);
+        $this->assertSame('automatic', json_decode((string) $payment->notes, true)['import_mode']);
+        $this->assertSame(0.0, $charge->refresh()->remaining_amount);
+    }
+
+    public function test_mode_accepts_case_accent_and_spanish_aliases(): void
+    {
+        $first = $this->charge('2020-01-01', 40);
+        $second = $this->charge('2020-02-01', 50);
+        $result = $this->runBatch([
+            array_replace($this->row(), ['external_id' => 'P1', 'mode' => 'Automática', 'amount' => '40']),
+            array_replace($this->row(), ['external_id' => 'P2', 'mode' => 'Sin Aplicación', 'amount' => '10']),
+            array_replace($this->row(), ['external_id' => 'P3', 'mode' => 'MANUAL', 'amount' => '50',
+                'allocations' => json_encode([['charge_id' => $second->id, 'amount' => '50']])]),
+        ]);
+        $this->assertTrue($result['committed'], json_encode($result));
+        $this->assertSame(0.0, $first->refresh()->remaining_amount);
+        $this->assertSame(0.0, $second->refresh()->remaining_amount);
+        $this->assertSame('unapplied', json_decode((string) Collection::query()->where('amount', '10.00')->sole()->notes, true)['import_mode']);
+    }
+
+    public function test_owner_is_resolved_by_rut_when_id_is_absent(): void
+    {
+        $this->owner = Propietario::factory()->create(['rut' => '12.345.678-5']);
+        $charge = $this->charge('2020-01-01');
+        $result = $this->runBatch([array_replace($this->row(), ['propietario_id' => '', 'rut' => '12.345.678-5'])]);
+        $this->assertTrue($result['committed'], json_encode($result));
+        $this->assertSame(0.0, $charge->refresh()->remaining_amount);
+        $this->assertSame($this->owner->id, Collection::query()->sole()->propietario_id);
+    }
+
+    public function test_owner_requires_id_or_rut_and_rut_must_match(): void
+    {
+        $result = $this->runBatch([array_replace($this->row(), ['propietario_id' => ''])]);
+        $this->assertFalse($result['committed']);
+        $this->assertStringContainsString('RUT', $result['rows'][0]['message']);
+        $mismatch = $this->runBatch([array_replace($this->row(), ['rut' => '11.111.111-1'])]);
+        $this->assertFalse($mismatch['committed']);
+        $this->assertStringContainsString('no coincide', $mismatch['rows'][0]['message']);
+        $this->assertDatabaseCount('collections', 0);
+    }
+
     public function test_fifo_multiple_charges_date_cash_and_idempotence(): void
     {
         $first = $this->charge('2020-01-01');
@@ -117,6 +170,8 @@ class FinancialCollectionImportTest extends TestCase
 
         $this->assertFalse($result['committed']);
         $this->assertStringContainsString('excede', $result['rows'][1]['message']);
+        $this->assertStringContainsString('por la fila 3', $result['rows'][0]['message']);
+        $this->assertStringContainsString('excede', $result['rows'][0]['message']);
         $this->assertSame([[$charge->id, '40.00']], $createdAllocations);
         $this->assertSame(['P1'], $createdIdentities);
         $charge->refresh();

@@ -12,6 +12,7 @@ use App\Models\ExpenseFundingPayment;
 use App\Models\Lote;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
+use App\Models\ShareContribution;
 use App\Models\ShareHolding;
 use App\Models\ShareMovement;
 use App\Models\User;
@@ -28,6 +29,7 @@ class DocumentService
     private const MODULES = [
         Propietario::class => 'acciones',
         ShareHolding::class => 'acciones',
+        ShareContribution::class => 'acciones',
         ShareMovement::class => 'acciones',
         Expense::class => 'finanzas',
         ExpenseFundingPayment::class => 'finanzas',
@@ -125,7 +127,7 @@ class DocumentService
 
                     return match (true) {
                         $related instanceof Propietario => $related->getKey(),
-                        $related instanceof ShareHolding, $related instanceof Collection, $related instanceof PartnerCharge => $related->propietario_id,
+                        $related instanceof ShareHolding, $related instanceof ShareContribution, $related instanceof Collection, $related instanceof PartnerCharge => $related->propietario_id,
                         $related instanceof ShareMovement => ShareHolding::query()->whereKey($related->share_holding_id)->value('propietario_id'),
                         default => null,
                     };
@@ -181,7 +183,7 @@ class DocumentService
         return match ($visibility) {
             'admin' => true,
             'community' => $entity instanceof CommunitySetting && (int) $entity->getKey() === 1,
-            'owner' => $entity instanceof Propietario || $entity instanceof ShareHolding
+            'owner' => $entity instanceof Propietario || $entity instanceof ShareHolding || $entity instanceof ShareContribution
                 || $entity instanceof ShareMovement || $entity instanceof Collection || $entity instanceof PartnerCharge,
             default => false,
         };

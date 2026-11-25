@@ -160,10 +160,12 @@ class FinancialImportService
             }
 
             $message = $exception instanceof DomainException ? $exception->getMessage() : 'No se pudo confirmar la fila.';
+            $failedPreview = collect($preview['rows'])->firstWhere('row_id', $failedRow);
+            $rollbackMessage = 'Se revirtió el lote completo por la fila '.($failedPreview['number'] ?? $failedRow).': '.$message;
             $rows = array_map(fn (array $row): array => $this->result(
                 $row,
                 $row['row_id'] === $failedRow && in_array(($row['data']['movement_type'] ?? null), ['expense', 'expense_charge', 'collection', 'initial_opening'], true) && str_contains(mb_strtolower($message), 'identidad') ? 'conflict' : 'failed',
-                $row['row_id'] === $failedRow ? $message : 'Se revirtió el lote completo.',
+                $row['row_id'] === $failedRow ? $message : $rollbackMessage,
             ), $preview['rows']);
 
             $this->persistFailed($batch, $actor, $preview['rows'], $rows);

@@ -8,6 +8,7 @@ use App\Models\CommunitySetting;
 use App\Models\Lote;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
+use App\Models\ShareContribution;
 use App\Models\ShareHolding;
 use App\Models\ShareMovement;
 use Filament\Resources\Pages\ManageRecords;
@@ -28,7 +29,7 @@ class ManageDocuments extends ManageRecords
         return [
             'all' => Tab::make('Todos'),
             'community' => $this->category('Comunidad', [CommunitySetting::class]),
-            'shares' => $this->category('Mis acciones', [Propietario::class, ShareHolding::class, ShareMovement::class]),
+            'shares' => $this->category('Mis acciones', [Propietario::class, ShareHolding::class, ShareMovement::class, ShareContribution::class]),
             'lots' => $this->category('Mis lotes', [Lote::class]),
             'financial' => $this->category('Comprobantes financieros', [Collection::class, PartnerCharge::class]),
         ];

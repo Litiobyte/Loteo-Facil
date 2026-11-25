@@ -15,6 +15,7 @@ use App\Filament\Admin\Resources\PartnerChargeResource\Pages\ViewPartnerCharge;
 use App\Filament\Admin\Resources\ShareHoldingResource;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
 use App\Filament\Admin\Widgets\LotsSummaryStatWidget;
+use App\Filament\Admin\Widgets\ParticipationHoldingsTable;
 use App\Filament\Owner\Resources\Cobros\Pages\ViewCobro;
 use App\Filament\Owner\Resources\ShareHoldingResource as OwnerShareResource;
 use App\Filament\Owner\Resources\ShareHoldingResource\Pages\ListMyShares;
@@ -77,16 +78,16 @@ class ShareFilamentTest extends TestCase
                 'operation_key' => 'ui-acquire', 'reason' => 'Asignación UI', 'amount' => '123456',
             ])->assertHasNoTableActionErrors();
         $holding = ShareHolding::query()->sole();
-        Livewire::test(ManageShareHoldings::class)
+        Livewire::test(ParticipationHoldingsTable::class, ['ownerId' => $owner->id])
             ->callTableAction('adjust', $holding, [
                 'quantity' => '51', 'status' => 'active', 'operation_key' => 'ui-adjust', 'reason' => 'Ajuste UI',
             ])->assertHasNoTableActionErrors();
-        Livewire::test(ManageShareHoldings::class)
+        Livewire::test(ParticipationHoldingsTable::class, ['ownerId' => $owner->id])
             ->callTableAction('transfer', $holding, [
                 'recipient_id' => $recipient->id, 'quantity' => '1', 'operation_key' => 'ui-transfer', 'reason' => 'Cesión UI',
             ])->assertHasNoTableActionErrors();
         $this->assertSame('50.0000', $holding->fresh()->quantity);
-        $history = Livewire::test(ManageShareHoldings::class)->mountTableAction('history', $holding);
+        $history = Livewire::test(ParticipationHoldingsTable::class, ['ownerId' => $owner->id])->mountTableAction('history', $holding);
         $this->assertStringContainsString('Ajuste UI', $history->instance()->getMountedAction()->getModalContent()->render());
         $this->assertDatabaseCount('share_movements', 4);
     }
@@ -186,7 +187,7 @@ class ShareFilamentTest extends TestCase
         $owner = Propietario::factory()->create();
         $recipient = Propietario::factory()->create();
         $holding = app(ShareHoldingService::class)->acquire($owner, '1', today()->toDateString(), 'one', 'Asignación', $this->admin);
-        Livewire::test(ManageShareHoldings::class)->callTableAction('transfer', $holding, [
+        Livewire::test(ParticipationHoldingsTable::class, ['ownerId' => $owner->id])->callTableAction('transfer', $holding, [
             'recipient_id' => $recipient->id, 'quantity' => '2', 'operation_key' => 'overdraw', 'reason' => 'Cesión',
         ])->assertNotified('Transferencia inválida o saldo insuficiente.');
         $this->assertSame('1.0000', $holding->fresh()->quantity);

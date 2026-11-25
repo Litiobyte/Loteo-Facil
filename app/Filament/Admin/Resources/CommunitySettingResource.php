@@ -29,7 +29,11 @@ class CommunitySettingResource extends Resource
 {
     protected static ?string $model = CommunitySetting::class;
 
-    protected static ?string $navigationLabel = 'Comunidad';
+    protected static ?string $navigationLabel = 'Configuración de comunidad';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Configuración';
+
+    protected static ?int $navigationSort = 30;
 
     protected static \BackedEnum|string|null $navigationIcon = Heroicon::OutlinedUsers;
 

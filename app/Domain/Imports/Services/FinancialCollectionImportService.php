@@ -13,6 +13,7 @@ use App\Models\HistoricalExternalIdentity;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
+use App\Support\ChileanRut;
 use Brick\Math\BigDecimal;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -30,6 +31,39 @@ class FinancialCollectionImportService
         private readonly FinancialChargeImportService $charges,
     ) {}
 
+    private const MODE_ALIASES = [
+        'automatic' => 'automatic', 'automatica' => 'automatic', 'automatico' => 'automatic',
+        'manual' => 'manual',
+        'unapplied' => 'unapplied', 'sin aplicacion' => 'unapplied', 'sin aplicacion (unapplied)' => 'unapplied',
+    ];
+
+    /** Canoniza la modalidad: sin mayúsculas, sin tildes y con alias en español. */
+    private function canonicalMode(mixed $value): string
+    {
+        $key = mb_strtolower(trim((string) ($value ?? '')));
+        $key = strtr($key, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', '´' => '', '`' => '']);
+        $key = (string) preg_replace('/\s+/', ' ', $key);
+
+        return self::MODE_ALIASES[$key] ?? $key;
+    }
+
+    private const METHOD_ALIASES = [
+        'efectivo' => 'efectivo', 'cash' => 'efectivo', 'contado' => 'efectivo',
+        'transferencia' => 'transferencia', 'transfer' => 'transferencia', 'trans' => 'transferencia', 'transferencias' => 'transferencia',
+        'cheque' => 'cheque', 'check' => 'cheque', 'chq' => 'cheque',
+        'otro' => 'otro', 'other' => 'otro', 'otros' => 'otro',
+    ];
+
+    /** Canoniza el método de pago: sin mayúsculas, sin tildes y con alias comunes. */
+    private function canonicalMethod(mixed $value): string
+    {
+        $key = mb_strtolower(trim((string) ($value ?? '')));
+        $key = strtr($key, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u']);
+        $key = (string) preg_replace('/\s+/', ' ', $key);
+
+        return self::METHOD_ALIASES[$key] ?? $key;
+    }
+
     public function normalize(array $data): array
     {
         if (! empty($data['evidence']) && $data['evidence'] !== 'documented') {
@@ -38,17 +72,27 @@ class FinancialCollectionImportService
         if (empty($data['collection_date']) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string) $data['collection_date'])) {
             throw new DomainException('Se requiere fecha real completa AAAA-MM-DD. Para aplicación sin fecha conocida use sin aplicación; este dominio también requiere fecha completa para registrar la recaudación.');
         }
+        $data['propietario_id'] = isset($data['propietario_id']) && trim((string) $data['propietario_id']) !== ''
+            ? (int) $data['propietario_id'] : null;
+        $data['rut'] = isset($data['rut']) && trim((string) $data['rut']) !== '' ? trim((string) $data['rut']) : null;
+        $data['mode'] = $this->canonicalMode($data['mode']);
+        $data['collection_method'] = $this->canonicalMethod($data['collection_method']);
         Validator::make($data, [
             'source' => ['required', 'string', 'max:100'],
             'external_id' => ['required', 'string', 'max:191'],
             'mode' => ['required', Rule::in(['automatic', 'manual', 'unapplied'])],
-            'propietario_id' => ['required', 'integer', 'exists:propietarios,id'],
+            'propietario_id' => ['nullable', 'integer', 'exists:propietarios,id'],
+            'rut' => ['nullable', 'string', 'max:20'],
             'amount' => ['required', 'string'],
             'collection_date' => ['required', 'string'],
             'collection_method' => ['required', Rule::in(array_column(CollectionMethod::cases(), 'value'))],
             'reference' => ['nullable', 'string', 'max:255'],
             'observations' => ['nullable', 'string'],
+        ], [
+            'mode.in' => 'La modalidad debe ser automatic (automática/automático), manual o unapplied (sin aplicación).',
+            'collection_method.in' => 'El método de pago debe ser efectivo, transferencia (o transfer), cheque u otro.',
         ])->validate();
+        $data = $this->resolveOwner($data);
         foreach (['source', 'external_id'] as $key) {
             $data[$key] = trim($data[$key]);
             if ($data[$key] === '') {
@@ -85,6 +129,33 @@ class FinancialCollectionImportService
         }
         unset($item);
         $data['allocations'] = $allocations;
+
+        return $data;
+    }
+
+    /** Resuelve el propietario por ID o RUT: ambos opcionales, al menos uno obligatorio. */
+    private function resolveOwner(array $data): array
+    {
+        if ($data['propietario_id'] === null && $data['rut'] === null) {
+            throw new DomainException('Indique el ID del propietario o su RUT; uno de los dos es obligatorio.');
+        }
+        $rut = ChileanRut::normalize($data['rut']);
+        if ($data['rut'] !== null && ($rut === null || ! ChileanRut::isValid($rut))) {
+            throw new DomainException('El RUT indicado no es válido.');
+        }
+        if ($data['propietario_id'] !== null) {
+            $owner = Propietario::query()->find($data['propietario_id']);
+            if ($owner !== null && $rut !== null && mb_strtolower((string) $owner->rut) !== mb_strtolower((string) $rut)) {
+                throw new DomainException('El RUT indicado no coincide con el propietario indicado.');
+            }
+        } else {
+            $owner = Propietario::query()->where('rut', $rut)->first();
+            if ($owner === null) {
+                throw new DomainException('El RUT no corresponde a un propietario existente; importe primero los propietarios o use su ID.');
+            }
+            $data['propietario_id'] = $owner->id;
+        }
+        $data['rut'] = $rut;
 
         return $data;
     }

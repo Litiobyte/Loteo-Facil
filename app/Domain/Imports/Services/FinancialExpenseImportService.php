@@ -22,10 +22,19 @@ use Illuminate\Validation\Rule;
 
 class FinancialExpenseImportService
 {
+    /** Valores que confirman la reconstrucción con datos actuales (columna libre del archivo o checkbox). */
+    public const CURRENT_DATA_CONFIRMATION_VALUES = ['sí', 'si', 'true', 'verdadero', '1', 'yes', 'on', 'x'];
+
+    public static function confirmsCurrentDataDistribution(mixed $value): bool
+    {
+        return in_array(mb_strtolower(trim((string) ($value ?? ''))), self::CURRENT_DATA_CONFIRMATION_VALUES, true);
+    }
+
     public function __construct(
         private readonly FinancialImportValueParser $parser,
         private readonly ChargeGenerationService $generator,
         private readonly HistoricalPeriodGuard $guard,
+        private readonly ExpenseCategoryResolver $categories,
     ) {}
 
     public function normalize(array $data): array
@@ -35,7 +44,7 @@ class FinancialExpenseImportService
             'external_id' => ['required', 'string', 'max:191'],
             'title' => ['required', 'string', 'max:200'],
             'description' => ['nullable', 'string', 'max:500'],
-            'expense_category_id' => ['required', 'integer', 'exists:expense_categories,id'],
+            'expense_category_id' => ['required'],
             'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
             'expense_date' => ['required', 'string'],
             'due_date' => ['nullable', 'string'],
@@ -50,6 +59,11 @@ class FinancialExpenseImportService
         if ($data['source'] === '' || $data['external_id'] === '') {
             throw new DomainException('La fuente y la identidad no pueden estar vacías.');
         }
+        [$categoryId, $categoryError] = $this->categories->resolve((string) $data['expense_category_id']);
+        if ($categoryId === null) {
+            throw new DomainException((string) $categoryError);
+        }
+        $data['expense_category_id'] = $categoryId;
         $data['expense_date'] = $this->parser->date($data['expense_date']);
         $data['due_date'] = ! empty($data['due_date']) ? $this->parser->date($data['due_date']) : null;
         $data['amount'] = $this->parser->amount($data['amount']);
@@ -59,7 +73,7 @@ class FinancialExpenseImportService
         if ($data['expense_date'] > now()->toDateString() || ($data['due_date'] !== null && $data['due_date'] < $data['expense_date'])) {
             throw new DomainException('La fecha del gasto o su vencimiento es inválido.');
         }
-        if ($data['mode'] === 'distribute' && ! in_array(mb_strtolower(trim((string) ($data['distribuir_con_datos_actuales'] ?? ''))), ['sí', 'si'], true)) {
+        if ($data['mode'] === 'distribute' && ! self::confirmsCurrentDataDistribution($data['distribuir_con_datos_actuales'] ?? null)) {
             throw new DomainException('La participación histórica puede diferir de la actual. Confirme explícitamente o use solo registrar o cobros explícitos.');
         }
         $data['charges'] = $data['charges'] ?? [];

@@ -235,6 +235,9 @@ class AdministrativeImportService
 
     public function execute(DataImport $import, User $actor, bool $confirmed): DataImport
     {
+        /** La importación por lotes (incluido hashing bcrypt por propietario) supera el límite por defecto de PHP en peticiones web. */
+        set_time_limit(0);
+
         $this->authorize($actor, $import, true);
         if (! $confirmed) {
             throw ValidationException::withMessages(['confirmed' => 'Debe confirmar explícitamente la ejecución.']);

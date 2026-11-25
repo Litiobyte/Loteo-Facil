@@ -9,9 +9,9 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class LotsSummaryStatWidget extends StatsOverviewWidget
 {
-    protected static ?int $sort = 15;
+    protected static ?int $sort = 17;
 
-    protected int|string|array $columnSpan = 4;
+    protected int|string|array $columnSpan = ['md' => 3, '2xl' => 5];
 
     protected ?string $pollingInterval = '30s';
 
