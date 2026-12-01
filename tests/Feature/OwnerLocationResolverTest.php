@@ -95,6 +95,8 @@ class OwnerLocationResolverTest extends TestCase
         $llanquihueLosLagos = Comuna::query()->create(['region_id' => $losLagos->id, 'nombre' => 'Llanquihue']);
         Comuna::query()->create(['region_id' => $losRios->id, 'nombre' => 'Llanquihue']);
 
+        $this->resolver = new OwnerLocationResolver;
+
         $resolved = $this->resolver->resolve(['region_id' => 'Los Lagos', 'comuna_id' => 'Llanquihue']);
         $this->assertSame([], $resolved['errors']);
         $this->assertSame($llanquihueLosLagos->id, $resolved['data']['comuna_id']);

@@ -252,11 +252,13 @@ class FinancialReceiptCreationTest extends TestCase
         $this->get('/financial-receipts/preview/'.$file->getFilename().'?user='.$admin->id)
             ->assertForbidden();
 
-        $invalidFilename = str_repeat('a', 40).'.pdf';
-        Storage::disk('tmp-for-tests')->put('livewire-tmp/'.$invalidFilename, 'not a pdf');
-        $this->get(URL::temporarySignedRoute('financial-receipts.preview', now()->addMinutes(15), [
-            'filename' => $invalidFilename, 'user' => $admin->id,
-        ]))->assertNotFound();
+        foreach (['pdf', 'bin'] as $extension) {
+            $invalidFilename = str_repeat('a', 40).'.'.$extension;
+            Storage::disk('tmp-for-tests')->put('livewire-tmp/'.$invalidFilename, 'not a pdf');
+            $this->get(URL::temporarySignedRoute('financial-receipts.preview', now()->addMinutes(15), [
+                'filename' => $invalidFilename, 'user' => $admin->id,
+            ]))->assertNotFound();
+        }
     }
 
     public function test_image_receipt_shows_preview_before_creating_record(): void

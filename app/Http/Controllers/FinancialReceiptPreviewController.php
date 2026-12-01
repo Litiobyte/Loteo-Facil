@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FinancialReceiptPreviewController extends Controller
 {
@@ -17,7 +17,7 @@ class FinancialReceiptPreviewController extends Controller
             403,
         );
         abort_unless(
-            preg_match('~\A[A-Za-z0-9]{30,40}(?:-meta[A-Za-z0-9_+=-]+-)?\.(?:pdf|jpg|jpeg|png|webp)\z~', $filename),
+            preg_match('~\A[A-Za-z0-9]{30,40}(?:-meta[A-Za-z0-9_+=-]+-)?\.(?:bin|pdf|jpg|jpeg|png|webp)\z~', $filename),
             404,
         );
 

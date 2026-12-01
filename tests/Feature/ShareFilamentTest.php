@@ -88,7 +88,8 @@ class ShareFilamentTest extends TestCase
             ])->assertHasNoTableActionErrors();
         $this->assertSame('50.0000', $holding->fresh()->quantity);
         $history = Livewire::test(ParticipationHoldingsTable::class, ['ownerId' => $owner->id])->mountTableAction('history', $holding);
-        $this->assertStringContainsString('Ajuste UI', $history->instance()->getMountedAction()->getModalContent()->render());
+        $movements = $history->instance()->getMountedAction()->getModalContent()->getData()['movements'];
+        $this->assertContains('Ajuste UI', $movements->pluck('reason')->all());
         $this->assertDatabaseCount('share_movements', 4);
     }
 
@@ -142,9 +143,10 @@ class ShareFilamentTest extends TestCase
         $history = Livewire::test(ListMyShares::class)->assertCanSeeTableRecords([$own])->assertCanNotSeeTableRecords([$foreign])
             ->assertTableActionDoesNotExist('adjust')->assertTableActionDoesNotExist('transfer')
             ->mountTableAction('history', $own);
-        $html = $history->instance()->getMountedAction()->getModalContent()->render();
-        $this->assertStringContainsString('Historial privado propio', $html);
-        $this->assertStringNotContainsString('Historial privado ajeno', $html);
+        $movements = $history->instance()->getMountedAction()->getModalContent()->getData()['movements'];
+        $this->assertSame([$own->id], $movements->pluck('share_holding_id')->unique()->all());
+        $this->assertContains('Historial privado propio', $movements->pluck('reason')->all());
+        $this->assertNotContains('Historial privado ajeno', $movements->pluck('reason')->all());
         $forged = Livewire::test(ListMyShares::class)->mountTableAction('history', $foreign);
         $action = $forged->instance()->getMountedAction();
         $this->assertTrue($action === null || $action->getRecord() === null);

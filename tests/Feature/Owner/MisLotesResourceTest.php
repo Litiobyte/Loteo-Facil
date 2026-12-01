@@ -208,7 +208,7 @@ class MisLotesResourceTest extends TestCase
 
         $lot->propietarios()->updateExistingPivot($owner->id, ['status' => 'unassigned']);
 
-        $page->call('$refresh')->assertForbidden();
+        $page->call('$refresh')->assertNotFound();
     }
 
     public function test_detail_map_only_shows_confirmed_published_public_geometry(): void
