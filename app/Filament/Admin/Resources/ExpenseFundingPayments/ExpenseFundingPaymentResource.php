@@ -8,6 +8,7 @@ use App\Filament\Admin\Resources\ExpenseFundingPayments\Pages\ListExpenseFunding
 use App\Filament\Admin\Resources\ExpenseFundingPayments\Pages\ViewExpenseFundingPayment;
 use App\Filament\Admin\Resources\ExpenseResource;
 use App\Filament\Forms\ChileanNumberInput;
+use App\Filament\Forms\FinancialReceipt;
 use App\Models\Expense;
 use App\Models\ExpenseFundingPayment;
 use App\Support\AdminTableColumns;
@@ -291,7 +292,17 @@ class ExpenseFundingPaymentResource extends Resource
                     ->label('Registrar egreso')
                     ->icon('heroicon-o-arrow-trending-down')
                     ->color('primary')
+                    ->modalWidth('5xl')
                     ->form([
+                        Section::make()
+                            ->compact()
+                            ->divided()
+                            ->schema([
+                        Section::make('Datos del egreso')
+                            ->contained(false)
+                            ->compact()
+                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                            ->schema([
                         Select::make('expense_id')
                             ->label('Gasto')
                             ->required()
@@ -313,22 +324,31 @@ class ExpenseFundingPaymentResource extends Resource
                         Textarea::make('notes')
                             ->label('Notas')
                             ->rows(2),
+                            ]),
+                        Section::make('Comprobante (opcional)')
+                            ->contained(false)
+                            ->compact()
+                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                            ->schema(FinancialReceipt::fields()),
+                            ]),
                     ])
                     ->action(function (array $data): void {
                         try {
                             $expense = Expense::query()->findOrFail((int) ($data['expense_id'] ?? 0));
 
-                            app(ExpenseFundingPaymentService::class)->register(
+                            $payment = app(ExpenseFundingPaymentService::class)->register(
                                 expense: $expense,
                                 amount: (float) ($data['amount'] ?? 0),
                                 paymentDate: (string) ($data['payment_date'] ?? now()->toDateString()),
                                 notes: $data['notes'] ?? null,
                             );
 
-                            Notification::make()
-                                ->title('Egreso registrado correctamente')
-                                ->success()
-                                ->send();
+                            if (FinancialReceipt::attach($payment, $data)) {
+                                Notification::make()
+                                    ->title('Egreso registrado correctamente')
+                                    ->success()
+                                    ->send();
+                            }
                         } catch (ValidationException $exception) {
                             throw $exception;
                         } catch (DomainException $exception) {

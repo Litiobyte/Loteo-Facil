@@ -14,6 +14,7 @@ use App\Filament\Admin\Resources\ExpenseResource\Pages\EditExpense;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ViewExpense;
 use App\Filament\Forms\ChileanNumberInput;
+use App\Filament\Forms\FinancialReceipt;
 use App\Models\Expense;
 use App\Support\AdminTableColumns;
 use BackedEnum;
@@ -64,14 +65,20 @@ class ExpenseResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Finanzas';
 
-    protected static ?int $navigationSort = 30;
+    protected static ?int $navigationSort = 10;
 
     public static function form(Schema $schema): Schema
     {
         return $schema
             ->components([
+                Section::make()
+                    ->compact()
+                    ->divided()
+                    ->schema([
                 Section::make('Información General')
-                    ->columns(2)
+                    ->contained(false)
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         TextInput::make('title')
                             ->label('Título')
@@ -138,6 +145,9 @@ class ExpenseResource extends Resource
                             ->afterOrEqual('expense_date'),
                     ]),
                 Section::make('Distribución')
+                    ->contained(false)
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         Select::make('distribution_type')
                             ->label('Tipo de distribución')
@@ -147,7 +157,9 @@ class ExpenseResource extends Resource
                             ->helperText('Define cómo se distribuirá el gasto en Fase 3.'),
                     ]),
                 Section::make('Detalles')
-                    ->columns(2)
+                    ->contained(false)
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         Textarea::make('description')
                             ->label('Descripción')
@@ -158,8 +170,17 @@ class ExpenseResource extends Resource
                             ->rows(2)
                             ->columnSpanFull(),
                     ]),
+                Section::make('Comprobante (opcional)')
+                    ->visibleOn('create')
+                    ->contained(false)
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                    ->schema(FinancialReceipt::fields()),
                 Section::make('Estado')
                     ->visibleOn('edit')
+                    ->contained(false)
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         Select::make('status')
                             ->label('Estado')
@@ -176,6 +197,7 @@ class ExpenseResource extends Resource
                             ->prefix('$')
                             ->disabled()
                             ->dehydrated(false),
+                    ]),
                     ]),
             ]);
     }
@@ -513,7 +535,17 @@ class ExpenseResource extends Resource
                         })
                         ->modalSubmitActionLabel('Registrar pago')
                         ->requiresConfirmation()
+                        ->modalWidth('5xl')
                         ->form([
+                            Section::make()
+                                ->compact()
+                                ->divided()
+                                ->schema([
+                            Section::make('Datos del egreso')
+                                ->contained(false)
+                                ->compact()
+                                ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                ->schema([
                             ChileanNumberInput::make('amount')
                                 ->label('Monto a pagar desde caja')
                                 ->required()
@@ -543,6 +575,13 @@ class ExpenseResource extends Resource
                                 ->validationMessages([
                                     'accepted' => 'Debe confirmar explícitamente para registrar un pago que deja caja negativa.',
                                 ]),
+                                ]),
+                            Section::make('Comprobante (opcional)')
+                                ->contained(false)
+                                ->compact()
+                                ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                ->schema(FinancialReceipt::fields()),
+                                ]),
                         ])
                         ->action(function (Expense $record, array $data): void {
                             try {
@@ -556,13 +595,17 @@ class ExpenseResource extends Resource
                                     ]);
                                 }
 
-                                app(ExpenseFundingPaymentService::class)->register(
+                                $payment = app(ExpenseFundingPaymentService::class)->register(
                                     expense: $record,
                                     amount: $amount,
                                     paymentDate: now()->toDateString(),
                                     notes: 'Registro desde acción rápida de gasto',
                                     allowNegativeCash: $allowNegativeCash,
                                 );
+
+                                if (! FinancialReceipt::attach($payment, $data)) {
+                                    return;
+                                }
 
                                 $updated = $record->fresh();
 

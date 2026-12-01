@@ -3,6 +3,7 @@
 use App\Http\Controllers\CommunityLogoController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DocumentFileController;
+use App\Http\Controllers\FinancialReceiptPreviewController;
 use App\Http\Controllers\ParticipationReceiptController;
 use Illuminate\Support\Facades\Route;
 
@@ -24,6 +25,10 @@ Route::get('/health', function () {
 Route::get('/documents/{document}/{action}', DocumentFileController::class)
     ->whereIn('action', ['preview', 'download'])
     ->name('documents.file');
+
+Route::get('/financial-receipts/preview/{filename}', FinancialReceiptPreviewController::class)
+    ->middleware('auth')
+    ->name('financial-receipts.preview');
 
 Route::get('/community/logo', CommunityLogoController::class)->middleware('auth')->name('community.logo');
 

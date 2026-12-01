@@ -12,6 +12,7 @@ use App\Filament\Admin\Resources\CollectionResource\Pages\ListCollections;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ViewCollection;
 use App\Filament\Admin\Resources\CollectionResource\RelationManagers\AllocationsRelationManager;
 use App\Filament\Forms\ChileanNumberInput;
+use App\Filament\Forms\FinancialReceipt;
 use App\Models\Collection;
 use App\Models\PartnerCharge;
 use App\Support\AdminTableColumns;
@@ -66,8 +67,14 @@ class CollectionResource extends Resource
     {
         return $schema
             ->components([
+                Section::make()
+                    ->compact()
+                    ->divided()
+                    ->schema([
                 Section::make('Información del Recaudacion')
-                    ->columns(2)
+                    ->contained(false)
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         Select::make('propietario_id')
                             ->label('Propietario')
@@ -123,8 +130,16 @@ class CollectionResource extends Resource
                             ->rows(3)
                             ->columnSpanFull(),
                     ]),
+                Section::make('Comprobante (opcional)')
+                    ->visibleOn('create')
+                    ->contained(false)
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                    ->schema(FinancialReceipt::fields()),
                 Section::make('Aplicación del Recaudacion')
                     ->visibleOn('edit')
+                    ->contained(false)
+                    ->compact()
                     ->columns(3)
                     ->schema([
                         Select::make('status')
@@ -148,6 +163,7 @@ class CollectionResource extends Resource
                             ->prefix('$')
                             ->disabled()
                             ->dehydrated(false),
+                    ]),
                     ]),
             ]);
     }

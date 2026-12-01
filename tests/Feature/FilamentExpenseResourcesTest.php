@@ -14,6 +14,7 @@ use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ViewExpense;
 use App\Filament\Admin\Resources\ExpenseResource\RelationManagers\FundingCollectionsRelationManager;
 use App\Filament\Admin\Resources\PartnerChargeResource;
+use App\Filament\Admin\Resources\SupplierResource;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\PartnerCharge;
@@ -179,14 +180,30 @@ class FilamentExpenseResourcesTest extends TestCase
         $this->assertSame('Finanzas', ExpenseFundingPaymentResource::getNavigationGroup());
         $this->assertSame('Finanzas', AccountingPeriodResource::getNavigationGroup());
 
-        $this->assertSame(10, PartnerChargeResource::getNavigationSort());
+        $this->assertSame(20, PartnerChargeResource::getNavigationSort());
         $this->assertSame(20, ExpenseCategoryResource::getNavigationSort());
-        $this->assertSame(30, ExpenseResource::getNavigationSort());
+        $this->assertSame(10, ExpenseResource::getNavigationSort());
         $this->assertSame(40, CollectionResource::getNavigationSort());
         $this->assertSame(50, ExpenseFundingPaymentResource::getNavigationSort());
 
         $this->assertSame('Finanzas', AccountingPeriodResource::getNavigationGroup());
-        $this->assertSame(10, AccountingPeriodResource::getNavigationSort());
+        $this->assertSame(60, AccountingPeriodResource::getNavigationSort());
+        $this->assertSame('Finanzas', SupplierResource::getNavigationGroup());
+        $this->assertSame(70, SupplierResource::getNavigationSort());
+
+        $resources = [
+            ExpenseResource::class,
+            PartnerChargeResource::class,
+            CollectionResource::class,
+            ExpenseFundingPaymentResource::class,
+            AccountingPeriodResource::class,
+            SupplierResource::class,
+        ];
+        usort($resources, fn (string $a, string $b): int => $a::getNavigationSort() <=> $b::getNavigationSort());
+
+        $this->assertSame([
+            'Gastos', 'Cobros', 'Recaudaciones', 'Egresos', 'Cierres contables', 'Proveedores',
+        ], array_map(fn (string $resource): string => $resource::getNavigationLabel(), $resources));
     }
 
     public function test_view_expense_page_includes_funding_collections_relation_manager(): void
