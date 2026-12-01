@@ -261,7 +261,9 @@ class FilamentExpenseResourcesTest extends TestCase
 
     public function test_bulk_duplication_creates_three_expenses(): void
     {
-        $targetMonth = now()->startOfMonth();
+        $this->travelTo(Carbon::parse('2026-12-01 12:00:00'));
+
+        $targetMonth = now()->startOfMonth()->subMonthNoOverflow();
         $sourceMonth = $targetMonth->copy()->subMonthNoOverflow();
 
         $records = Collection::make([

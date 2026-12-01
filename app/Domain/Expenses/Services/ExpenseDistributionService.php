@@ -247,11 +247,11 @@ class ExpenseDistributionService
         if ($totalWeight->isZero()) {
             throw new DomainException('No hay unidades elegibles para distribuir el gasto.');
         }
-        $cents = BigDecimal::of($expense->amount)->multipliedBy(100)->toScale(0, RoundingMode::UNNECESSARY);
+        $cents = BigDecimal::of($expense->amount)->multipliedBy(100)->toScale(0, RoundingMode::Unnecessary);
         $allocated = BigDecimal::zero();
         foreach ($owners as $id => &$owner) {
             $exact = $cents->multipliedBy($owner['weight']);
-            $owner['cents'] = $exact->dividedBy($totalWeight, 0, RoundingMode::DOWN);
+            $owner['cents'] = $exact->dividedBy($totalWeight, 0, RoundingMode::Down);
             $owner['remainder'] = $exact->minus($owner['cents']->multipliedBy($totalWeight));
             $allocated = $allocated->plus($owner['cents']);
         }
@@ -280,7 +280,7 @@ class ExpenseDistributionService
                 'propietario_id' => (int) $id, 'amount' => $amount,
                 'calculation_type' => $expense->distribution_type->value,
                 'partner_hectares_at_moment' => null, 'total_hectares_at_moment' => null,
-                'percentage_applied' => (string) $owner['weight']->multipliedBy(100)->dividedBy($totalWeight, 2, RoundingMode::HALF_UP),
+                'percentage_applied' => (string) $owner['weight']->multipliedBy(100)->dividedBy($totalWeight, 2, RoundingMode::HalfUp),
                 'calculation_notes' => 'Base congelada en distribution_snapshot. Redondeo por mayor residuo.',
                 'distribution_snapshot' => $snapshot,
             ];

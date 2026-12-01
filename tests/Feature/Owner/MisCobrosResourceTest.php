@@ -172,6 +172,10 @@ class MisCobrosResourceTest extends TestCase
 
         $this->assertTrue(MisCobrosResource::canView($ownCharge));
         $this->assertFalse(MisCobrosResource::canView($otherCharge));
+        $this->assertTrue(MisCobrosResource::getViewAuthorizationResponse($ownCharge)->allowed());
+        $this->assertTrue(MisCobrosResource::getViewAuthorizationResponse($otherCharge)->denied());
+        Livewire::test(ViewCobro::class, ['record' => $ownCharge->getRouteKey()])->assertOk();
+        $this->get(MisCobrosResource::getUrl('view', ['record' => $otherCharge]))->assertNotFound();
     }
 
     public function test_status_label_translation_is_correct(): void

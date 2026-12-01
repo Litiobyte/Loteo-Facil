@@ -4,6 +4,11 @@
 > Antes de trabajar en este módulo, leer este archivo y contrastar su estado con el código.
 > Después de cada bloque de trabajo, actualizarlo. La continuidad del proyecto depende de este archivo, no de la memoria de la conversación con la IA.
 
+### Compatibilidad de dependencias en CI — 2026-12-01
+
+- Adaptado `ShareOpeningImportService` al enum instalado de Brick Math (`RoundingMode::Down`); se conserva la validación de precisión, sin redondear cantidades aceptadas ni cambiar reglas históricas.
+- Verificación SQLite: 152 pruebas / 1229 aserciones aprobadas, incluyendo `ShareOpeningImportTest`, administración y distribución por acciones, recursos Filament y detalle de cobros owner. Sin validación adicional de MySQL en este bloque.
+
 ## Objetivo
 
 Módulo de importaciones financieras históricas para Loteo Fácil: incorporar gastos, cobros, recaudaciones y saldos iniciales desde planillas, libros de administración y sistemas anteriores, aun con información incompleta o inconsistente. Permite reconstruir o establecer obligaciones y saldos por propietario mediante importación idempotente, conciliación histórica auditada y protección de períodos cerrados, sin comprometer la integridad financiera (caja, balances, estados de cuenta, cierres).

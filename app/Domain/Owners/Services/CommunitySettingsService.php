@@ -63,7 +63,7 @@ class CommunitySettingsService
                 foreach (ShareHolding::query()->get() as $holding) {
                     $total = $total->plus($holding->quantity);
                     $quantity = BigDecimal::of($holding->quantity);
-                    if (! $quantity->isEqualTo($quantity->toScale((int) $data['share_precision'], RoundingMode::DOWN))) {
+                    if (! $quantity->isEqualTo($quantity->toScale((int) $data['share_precision'], RoundingMode::Down))) {
                         throw new DomainException('La precisión excluiría participaciones existentes.');
                     }
                 }

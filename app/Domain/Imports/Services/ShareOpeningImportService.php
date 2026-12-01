@@ -49,7 +49,7 @@ class ShareOpeningImportService
         $action = 'create';
         if ($errors === []) {
             $quantity = BigDecimal::of($data['quantity']);
-            if (! $quantity->isEqualTo($quantity->toScale($settings->share_precision, RoundingMode::DOWN))) {
+            if (! $quantity->isEqualTo($quantity->toScale($settings->share_precision, RoundingMode::Down))) {
                 $errors[] = 'La cantidad excede la precisión de la comunidad.';
             }
             $key = $this->key($owner);

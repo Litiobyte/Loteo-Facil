@@ -18,6 +18,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -248,8 +249,16 @@ class MisCobrosResource extends Resource
 
     public static function canView(Model $record): bool
     {
-        return $record instanceof PartnerCharge
-            && $record->propietario_id === Auth::user()?->propietario?->id;
+        return static::getViewAuthorizationResponse($record)->allowed();
+    }
+
+    public static function getViewAuthorizationResponse(Model $record): Response
+    {
+        return static::canViewAny()
+            && $record instanceof PartnerCharge
+            && $record->propietario_id === Auth::user()?->propietario?->id
+                ? Response::allow()
+                : Response::deny();
     }
 
     public static function getPages(): array
