@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Domain\Charges\Enums\ChargeStatus;
 use App\Domain\Collections\Enums\CollectionStatus;
+use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Filament\Admin\Widgets\CashOnHandStatWidget;
 use App\Filament\Admin\Widgets\CollectionsTrendChartWidget;
 use App\Filament\Admin\Widgets\DelinquentOwnersStatWidget;
@@ -24,6 +25,7 @@ use App\Models\Propietario;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -291,6 +293,61 @@ class AdminCollectionsWidgetsTest extends TestCase
         $this->assertContains(40000.0, $data['datasets'][1]['data']);
     }
 
+    public function test_financial_trend_tabs_show_expenses_and_non_void_payments_by_their_own_dates(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $expenseDate = now()->startOfMonth()->subMonthsNoOverflow(2)->addDays(2);
+        $paymentDate = now()->startOfMonth()->subMonthsNoOverflow(1)->addDays(3);
+
+        $expense = Expense::factory()->registered()->create([
+            'amount' => 125000,
+            'expense_date' => $expenseDate->toDateString(),
+            'due_date' => $expenseDate->toDateString(),
+        ]);
+        Expense::factory()->registered()->create([
+            'amount' => 75000,
+            'expense_date' => $expenseDate->toDateString(),
+            'due_date' => $expenseDate->toDateString(),
+        ]);
+        Expense::factory()->create([
+            'status' => ExpenseStatus::Cancelled->value,
+            'amount' => 90000,
+            'expense_date' => $expenseDate->toDateString(),
+            'due_date' => $expenseDate->toDateString(),
+        ]);
+        ExpenseFundingPayment::factory()->create([
+            'expense_id' => $expense->id,
+            'amount' => 40000,
+            'payment_date' => $paymentDate->toDateString(),
+        ]);
+        ExpenseFundingPayment::factory()->voided()->create([
+            'expense_id' => $expense->id,
+            'amount' => 30000,
+            'payment_date' => $paymentDate->toDateString(),
+        ]);
+
+        $this->actingAs($admin);
+
+        $chart = Livewire::test(CollectionsTrendChartWidget::class)
+            ->assertSee('Cobros vs recuperación')
+            ->assertSee('Gastos vs egresos')
+            ->call('selectTab', 'expenses')
+            ->assertSet('activeTab', 'expenses')
+            ->assertDispatched('updateChartData')
+            ->assertOk();
+
+        $data = $this->invokeProtectedMethod($chart->instance(), 'getData');
+        $this->assertCount(6, $data['labels']);
+        $this->assertSame(200000.0, $data['datasets'][0]['data'][3]);
+        $this->assertSame(40000.0, $data['datasets'][1]['data'][4]);
+        $this->assertSame(0.0, $data['datasets'][1]['data'][3]);
+
+        $chart->call('selectTab', 'invalid')->assertSet('activeTab', 'expenses');
+        $chart->call('selectTab', 'collections')->assertSet('activeTab', 'collections');
+    }
+
     public function test_morosidad_uses_active_owners_with_active_sold_lots_only(): void
     {
         $admin = User::factory()->create();
@@ -355,11 +412,60 @@ class AdminCollectionsWidgetsTest extends TestCase
 
         $this->actingAs($admin);
 
-        $data = $this->invokeProtectedMethod(new TopDelinquentOwnersWidget, 'getViewData');
+        Livewire::test(TopDelinquentOwnersWidget::class)
+            ->assertOk()
+            ->assertSee('Top morosos')
+            ->assertSee('Revisar todos los cobros')
+            ->assertSee('Beto Gomez')
+            ->assertSee('Ana Perez')
+            ->assertSee('150.000')
+            ->assertDontSee('Buscar');
 
-        $this->assertNotEmpty($data['rows']);
-        $this->assertSame('Beto Gomez', $data['rows'][0]['propietario_nombre']);
-        $this->assertSame(150000.0, $data['rows'][0]['overdue_total']);
+        $rows = $this->invokeProtectedMethod(new TopDelinquentOwnersWidget, 'getRows');
+
+        $this->assertNotEmpty($rows);
+        $this->assertSame('Beto Gomez', $rows[0]['propietario_nombre']);
+        $this->assertSame(150000.0, $rows[0]['overdue_total']);
+    }
+
+    public function test_top_delinquent_owners_table_shows_empty_state_without_search_or_filters(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin);
+
+        Livewire::test(TopDelinquentOwnersWidget::class)
+            ->assertOk()
+            ->assertSee('No hay propietarios con deuda vencida actualmente.')
+            ->assertDontSee('Buscar')
+            ->assertDontSee('Filtros');
+    }
+
+    public function test_top_delinquent_owners_table_truncates_long_names_and_shows_full_name_in_tooltip(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $owner = Propietario::factory()->create([
+            'nombre' => 'Alejandra Fernanda',
+            'apellido' => 'Montenegro Valenzuela',
+        ]);
+
+        PartnerCharge::factory()->create([
+            'propietario_id' => $owner->id,
+            'amount' => 150000,
+            'paid_amount' => 0,
+            'status' => ChargeStatus::Pending->value,
+            'due_date' => now()->subDays(10)->toDateString(),
+        ]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(TopDelinquentOwnersWidget::class)
+            ->assertOk()
+            ->assertSee('Alejandra Fernanda Monte…')
+            ->assertSee('Alejandra Fernanda Montenegro Valenzuela');
     }
 
     public function test_latest_collections_table_widget_returns_last_seven_collections(): void
@@ -381,10 +487,32 @@ class AdminCollectionsWidgetsTest extends TestCase
 
         $this->actingAs($admin);
 
-        $data = $this->invokeProtectedMethod(new LatestCollectionsTableWidget, 'getViewData');
+        Livewire::test(LatestCollectionsTableWidget::class)
+            ->assertOk()
+            ->assertSee('Últimas 7 recaudaciones')
+            ->assertSee('Ver todas las recaudaciones')
+            ->assertSee('#'.$latest->id)
+            ->assertDontSee('Buscar')
+            ->assertDontSee('Filtros');
 
-        $this->assertCount(7, $data['rows']);
-        $this->assertSame($latest->id, $data['rows'][0]['id']);
+        $rows = $this->invokeProtectedMethod(new LatestCollectionsTableWidget, 'getRows');
+
+        $this->assertCount(7, $rows);
+        $this->assertSame($latest->id, $rows[0]['id']);
+    }
+
+    public function test_latest_collections_table_shows_empty_state_without_search_or_filters(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin);
+
+        Livewire::test(LatestCollectionsTableWidget::class)
+            ->assertOk()
+            ->assertSee('No hay recaudaciones registradas.')
+            ->assertDontSee('Buscar')
+            ->assertDontSee('Filtros');
     }
 
     public function test_admin_widgets_are_hidden_for_owner_role(): void

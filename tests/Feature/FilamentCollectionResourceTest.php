@@ -4,12 +4,18 @@ namespace Tests\Feature;
 
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Filament\Admin\Resources\CollectionResource;
+use App\Filament\Admin\Resources\CollectionResource\Pages\ListCollections;
+use App\Filament\Admin\Widgets\CollectionsOverview;
 use App\Models\Collection;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
+use Filament\Actions\ActionGroup;
+use Filament\Facades\Filament;
 use Filament\PanelRegistry;
+use Filament\Tables\Table;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -136,6 +142,102 @@ class FilamentCollectionResourceTest extends TestCase
         $this->assertSame(CollectionStatus::FullyApplied, $payment->status);
         $this->assertSame(0.0, (float) $payment->unapplied_amount);
         $this->assertSame(0.0, (float) $charge->remaining_amount);
+    }
+
+    public function test_bulk_automatic_application_applies_selected_payments(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $owner = Propietario::factory()->create();
+        $charge = PartnerCharge::factory()->create([
+            'propietario_id' => $owner->id, 'amount' => '100.00', 'paid_amount' => 0, 'remaining_amount' => '100.00',
+        ]);
+        $first = Collection::factory()->create(['propietario_id' => $owner->id, 'amount' => '40.00', 'unapplied_amount' => '40.00']);
+        $second = Collection::factory()->create(['propietario_id' => $owner->id, 'amount' => '60.00', 'unapplied_amount' => '60.00']);
+
+        Livewire::test(ListCollections::class)
+            ->callTableBulkAction('apply_automatically', [$first, $second])
+            ->assertHasNoTableBulkActionErrors();
+
+        $this->assertSame('100.00', $charge->refresh()->paid_amount);
+        $this->assertSame('0.00', $first->refresh()->unapplied_amount);
+        $this->assertSame('0.00', $second->refresh()->unapplied_amount);
+        $this->assertSame(2, $first->allocations()->count() + $second->allocations()->count());
+    }
+
+    public function test_record_actions_are_grouped_in_one_ellipsis_menu(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $page = Livewire::test(ListCollections::class);
+        $actions = CollectionResource::table(Table::make($page->instance()))->getRecordActions();
+
+        $this->assertCount(1, $actions);
+        $this->assertInstanceOf(ActionGroup::class, $actions[0]);
+        $this->assertSame(
+            ['view', 'apply_automatically', 'apply_manually', 'edit', 'cancel_payment', 'delete'],
+            array_map(fn ($action): string => $action->getName(), $actions[0]->getActions()),
+        );
+    }
+
+    public function test_bulk_automatic_application_rolls_back_all_if_any_payment_has_no_charges(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $owner = Propietario::factory()->create();
+        $charge = PartnerCharge::factory()->create([
+            'propietario_id' => $owner->id, 'amount' => '40.00', 'paid_amount' => 0, 'remaining_amount' => '40.00',
+        ]);
+        $first = Collection::factory()->create(['propietario_id' => $owner->id, 'amount' => '40.00', 'unapplied_amount' => '40.00']);
+        $other = Propietario::factory()->create();
+        $second = Collection::factory()->create(['propietario_id' => $other->id, 'amount' => '25.00', 'unapplied_amount' => '25.00']);
+
+        Livewire::test(ListCollections::class)
+            ->callTableBulkAction('apply_automatically', [$first, $second])
+            ->assertHasNoTableBulkActionErrors();
+
+        $this->assertSame('0.00', $charge->refresh()->paid_amount);
+        $this->assertSame('40.00', $first->refresh()->unapplied_amount);
+        $this->assertSame('25.00', $second->refresh()->unapplied_amount);
+        $this->assertDatabaseCount('collection_allocations', 0);
+    }
+
+    public function test_list_shows_four_global_cards_without_table_totals_and_excludes_cancelled(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Collection::factory()->create(['amount' => '100.00', 'applied_amount' => '0.00', 'unapplied_amount' => '100.00']);
+        Collection::factory()->create([
+            'amount' => '200.00', 'applied_amount' => '150.00', 'unapplied_amount' => '50.00',
+            'status' => CollectionStatus::PartiallyApplied,
+        ]);
+        Collection::factory()->cancelled()->create(['amount' => '900.00', 'unapplied_amount' => '900.00']);
+
+        Livewire::test(ListCollections::class)->assertSeeLivewire(CollectionsOverview::class);
+        Livewire::test(CollectionsOverview::class)
+            ->assertSee('Total recaudado')->assertSee('$300,00')
+            ->assertSee('Total aplicado')->assertSee('$150,00')
+            ->assertSee('Dinero sin aplicar')->assertSee('Recaudaciones con saldo');
+        $stats = (new \ReflectionMethod(CollectionsOverview::class, 'getStats'))
+            ->invoke(Livewire::test(CollectionsOverview::class)->instance());
+        $this->assertCount(4, $stats);
+        $this->assertSame('2', $stats[3]->getValue());
+
+        $page = Livewire::test(ListCollections::class);
+        $columns = CollectionResource::table(Table::make($page->instance()))->getColumns();
+        foreach ($columns as $column) {
+            $this->assertSame([], $column->getSummarizers(), $column->getName());
+        }
     }
 
     public function test_can_apply_payment_manually(): void

@@ -92,8 +92,10 @@ class MonthlyClosingServiceTest extends TestCase
      */
     public function test_payment_is_recognized_in_month_of_payment_not_charge_month(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-01 12:00:00'));
+
         $previousMonth = now()->subMonthNoOverflow()->startOfMonth()->addDays(2);
-        $currentMonth = now()->startOfMonth()->addDays(2);
+        $currentMonth = today();
 
         $charge = PartnerCharge::factory()->create([
             'propietario_id' => $this->propietario->id,
@@ -183,7 +185,9 @@ class MonthlyClosingServiceTest extends TestCase
      */
     public function test_export_csv_contains_folio_and_rows(): void
     {
-        $targetDate = now()->startOfMonth()->addDays(1);
+        $this->travelTo(Carbon::parse('2026-12-01 12:00:00'));
+
+        $targetDate = today();
 
         PartnerCharge::factory()->create([
             'propietario_id' => $this->propietario->id,

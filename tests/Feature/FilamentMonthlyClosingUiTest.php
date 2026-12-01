@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Domain\Accounting\Services\MonthlyClosingService;
-use Closure;
 use App\Filament\Admin\Resources\AccountingPeriods\AccountingPeriodResource;
 use App\Filament\Admin\Resources\AccountingPeriods\Pages\CreateAccountingPeriod;
 use App\Filament\Admin\Resources\AccountingPeriods\Pages\EditAccountingPeriod;
@@ -17,6 +16,7 @@ use App\Models\Expense;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
+use Closure;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
@@ -223,6 +223,8 @@ class FilamentMonthlyClosingUiTest extends TestCase
 
         Livewire::test(ListMisCobros::class)->assertCanSeeTableRecords([$charge])->assertCanNotSeeTableRecords([$other])->assertSee('Saldo octubre 2026');
         $this->assertFalse(MisCobrosResource::canView($other));
+        $this->assertTrue(MisCobrosResource::getViewAuthorizationResponse($charge)->allowed());
+        $this->assertTrue(MisCobrosResource::getViewAuthorizationResponse($other)->denied());
         $this->assertFalse(MisCobrosResource::canEdit($charge));
         $this->assertFalse(MisCobrosResource::canCreate());
         Livewire::test(ViewCobro::class, ['record' => $charge->id])->assertOk()->assertSee('Saldo octubre 2026')->assertSee('Saldo transferido');

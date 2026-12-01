@@ -35,7 +35,7 @@ class ExpenseCategoryResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Categorías de gastos';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Finanzas';
+    protected static string|UnitEnum|null $navigationGroup = 'Configuración';
 
     protected static ?int $navigationSort = 20;
 

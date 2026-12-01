@@ -47,7 +47,8 @@ class MisCobrosResourceTest extends TestCase
             ->assertViewHas('pendingBalance', 10000.0)
             ->assertViewHas('pendingCount', 1)
             ->assertViewHas('issuedTotal', fn ($value): bool => (float) $value === 22000.0)
-            ->assertViewHas('paidTotal', fn ($value): bool => (float) $value === 7000.0)
+            ->assertViewHas('paidTotal', fn ($value): bool => (float) $value === 0.0)
+            ->assertViewHas('nonMonetaryTotal', 0)
             ->assertViewHas('chargeCount', 3)
             ->assertCanSeeTableRecords([$pending, $consolidated, $paid])
             ->set('activeTab', 'pending')
@@ -171,13 +172,17 @@ class MisCobrosResourceTest extends TestCase
 
         $this->assertTrue(MisCobrosResource::canView($ownCharge));
         $this->assertFalse(MisCobrosResource::canView($otherCharge));
+        $this->assertTrue(MisCobrosResource::getViewAuthorizationResponse($ownCharge)->allowed());
+        $this->assertTrue(MisCobrosResource::getViewAuthorizationResponse($otherCharge)->denied());
+        Livewire::test(ViewCobro::class, ['record' => $ownCharge->getRouteKey()])->assertOk();
+        $this->get(MisCobrosResource::getUrl('view', ['record' => $otherCharge]))->assertNotFound();
     }
 
     public function test_status_label_translation_is_correct(): void
     {
         $this->assertSame('Pendiente', MisCobrosResource::statusLabel(ChargeStatus::Pending));
         $this->assertSame('Parcial', MisCobrosResource::statusLabel(ChargeStatus::Partial));
-        $this->assertSame('Pagado', MisCobrosResource::statusLabel(ChargeStatus::Paid));
+        $this->assertSame('Saldado (pagos o ajustes)', MisCobrosResource::statusLabel(ChargeStatus::Paid));
         $this->assertSame('Cancelado', MisCobrosResource::statusLabel(ChargeStatus::Cancelled));
     }
 

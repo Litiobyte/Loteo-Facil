@@ -6,6 +6,7 @@ use App\Domain\Balances\Services\CashBalanceService;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ExpenseFundingPaymentService;
 use App\Filament\Forms\ChileanNumberInput;
+use App\Filament\Forms\FinancialReceipt;
 use App\Models\ExpenseFundingPayment;
 use DomainException;
 use Filament\Actions\Action;
@@ -17,6 +18,7 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Section;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -76,7 +78,17 @@ class FundingCollectionsRelationManager extends RelationManager
                     ->label('Registrar egreso')
                     ->icon('heroicon-o-arrow-trending-down')
                     ->visible(fn (): bool => $this->getOwnerRecord()->status === ExpenseStatus::Distributed)
+                    ->modalWidth('5xl')
                     ->form([
+                        Section::make()
+                            ->compact()
+                            ->divided()
+                            ->schema([
+                        Section::make('Datos del egreso')
+                            ->contained(false)
+                            ->compact()
+                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                            ->schema([
                         DatePicker::make('payment_date')
                             ->label('Fecha de egreso')
                             ->required()
@@ -116,29 +128,38 @@ class FundingCollectionsRelationManager extends RelationManager
                             ->validationMessages([
                                 'accepted' => 'Debe confirmar explícitamente para registrar un egreso que deja caja negativa.',
                             ]),
+                            ]),
+                        Section::make('Comprobante (opcional)')
+                            ->contained(false)
+                            ->compact()
+                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                            ->schema(FinancialReceipt::fields()),
+                            ]),
                     ])
                     ->using(function (array $data): ExpenseFundingPayment {
                         $allowNegativeCash = (bool) ($data['confirm_negative_cash'] ?? false);
 
                         try {
-                            return app(ExpenseFundingPaymentService::class)->register(
+                            $payment = app(ExpenseFundingPaymentService::class)->register(
                                 expense: $this->getOwnerRecord(),
                                 amount: (float) ($data['amount'] ?? 0),
                                 paymentDate: (string) ($data['payment_date'] ?? now()->toDateString()),
                                 notes: $data['notes'] ?? null,
                                 allowNegativeCash: $allowNegativeCash,
                             );
+                            if (FinancialReceipt::attach($payment, $data)) {
+                                Notification::make()
+                                    ->title('Egreso registrado correctamente')
+                                    ->success()
+                                    ->send();
+                            }
+
+                            return $payment;
                         } catch (DomainException $exception) {
                             throw ValidationException::withMessages([
                                 'amount' => $exception->getMessage(),
                             ]);
                         }
-                    })
-                    ->after(function (): void {
-                        Notification::make()
-                            ->title('Egreso registrado correctamente')
-                            ->success()
-                            ->send();
                     }),
             ])
             ->recordActions([

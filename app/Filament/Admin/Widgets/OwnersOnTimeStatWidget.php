@@ -10,9 +10,9 @@ class OwnersOnTimeStatWidget extends StatsOverviewWidget
 {
     use InteractsWithOwnerDelinquencyMetrics;
 
-    protected static ?int $sort = 11;
+    protected static ?int $sort = 14;
 
-    protected int|string|array $columnSpan = 4;
+    protected int|string|array $columnSpan = ['md' => 3, '2xl' => 5];
 
     protected ?string $pollingInterval = '30s';
 
@@ -21,9 +21,10 @@ class OwnersOnTimeStatWidget extends StatsOverviewWidget
         $metrics = $this->getOwnerDelinquencyMetrics();
 
         return [
-            Stat::make('Propietarios al dia', number_format($metrics['owners_on_time_count'], 0, ',', '.'))
-                ->description(sprintf('Propietarios activos con cobros pagados (%d activos)', $metrics['active_owners_count']))
+            Stat::make('Socios al día', number_format($metrics['owners_on_time_count'], 0, ',', '.'))
+                ->description('Sin cobros pendientes')
                 ->icon('heroicon-o-check-circle')
+                ->extraAttributes(['class' => 'lf-secondary-stat'])
                 ->color('success'),
         ];
     }

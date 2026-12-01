@@ -14,6 +14,7 @@ use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ViewExpense;
 use App\Filament\Admin\Resources\ExpenseResource\RelationManagers\FundingCollectionsRelationManager;
 use App\Filament\Admin\Resources\PartnerChargeResource;
+use App\Filament\Admin\Resources\SupplierResource;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\PartnerCharge;
@@ -173,20 +174,36 @@ class FilamentExpenseResourcesTest extends TestCase
     public function test_financial_navigation_groups_and_order_are_configured_as_expected(): void
     {
         $this->assertSame('Finanzas', PartnerChargeResource::getNavigationGroup());
-        $this->assertSame('Finanzas', ExpenseCategoryResource::getNavigationGroup());
+        $this->assertSame('Configuración', ExpenseCategoryResource::getNavigationGroup());
         $this->assertSame('Finanzas', ExpenseResource::getNavigationGroup());
         $this->assertSame('Finanzas', CollectionResource::getNavigationGroup());
         $this->assertSame('Finanzas', ExpenseFundingPaymentResource::getNavigationGroup());
         $this->assertSame('Finanzas', AccountingPeriodResource::getNavigationGroup());
 
-        $this->assertSame(10, PartnerChargeResource::getNavigationSort());
+        $this->assertSame(20, PartnerChargeResource::getNavigationSort());
         $this->assertSame(20, ExpenseCategoryResource::getNavigationSort());
-        $this->assertSame(30, ExpenseResource::getNavigationSort());
+        $this->assertSame(10, ExpenseResource::getNavigationSort());
         $this->assertSame(40, CollectionResource::getNavigationSort());
         $this->assertSame(50, ExpenseFundingPaymentResource::getNavigationSort());
 
         $this->assertSame('Finanzas', AccountingPeriodResource::getNavigationGroup());
-        $this->assertSame(10, AccountingPeriodResource::getNavigationSort());
+        $this->assertSame(60, AccountingPeriodResource::getNavigationSort());
+        $this->assertSame('Finanzas', SupplierResource::getNavigationGroup());
+        $this->assertSame(70, SupplierResource::getNavigationSort());
+
+        $resources = [
+            ExpenseResource::class,
+            PartnerChargeResource::class,
+            CollectionResource::class,
+            ExpenseFundingPaymentResource::class,
+            AccountingPeriodResource::class,
+            SupplierResource::class,
+        ];
+        usort($resources, fn (string $a, string $b): int => $a::getNavigationSort() <=> $b::getNavigationSort());
+
+        $this->assertSame([
+            'Gastos', 'Cobros', 'Recaudaciones', 'Egresos', 'Cierres contables', 'Proveedores',
+        ], array_map(fn (string $resource): string => $resource::getNavigationLabel(), $resources));
     }
 
     public function test_view_expense_page_includes_funding_collections_relation_manager(): void
@@ -244,7 +261,9 @@ class FilamentExpenseResourcesTest extends TestCase
 
     public function test_bulk_duplication_creates_three_expenses(): void
     {
-        $targetMonth = now()->startOfMonth();
+        $this->travelTo(Carbon::parse('2026-12-01 12:00:00'));
+
+        $targetMonth = now()->startOfMonth()->subMonthNoOverflow();
         $sourceMonth = $targetMonth->copy()->subMonthNoOverflow();
 
         $records = Collection::make([

@@ -32,7 +32,7 @@ class SupplierResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Finanzas';
 
-    protected static ?int $navigationSort = 25;
+    protected static ?int $navigationSort = 70;
 
     public static function form(Schema $schema): Schema
     {

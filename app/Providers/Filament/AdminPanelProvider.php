@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Admin\Widgets\CashOnHandStatWidget;
+use App\Filament\Admin\Widgets\AssignedAreaStatWidget;
 use App\Filament\Admin\Widgets\CollectionsTrendChartWidget;
 use App\Filament\Admin\Widgets\DelinquentOwnersStatWidget;
 use App\Filament\Admin\Widgets\LatestCollectionsTableWidget;
@@ -11,6 +12,7 @@ use App\Filament\Admin\Widgets\OverduePortfolioStatWidget;
 use App\Filament\Admin\Widgets\OwnersOnTimeStatWidget;
 use App\Filament\Admin\Widgets\PendingPortfolioStatWidget;
 use App\Filament\Admin\Widgets\TopDelinquentOwnersWidget;
+use App\Filament\Admin\Widgets\TotalOwnersStatWidget;
 use App\Models\CommunitySetting;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -80,10 +82,12 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Admin/Widgets'), for: 'App\Filament\Admin\Widgets')
             ->widgets([
                 OverduePortfolioStatWidget::class,
-                OwnersOnTimeStatWidget::class,
-                DelinquentOwnersStatWidget::class,
-                CashOnHandStatWidget::class,
                 PendingPortfolioStatWidget::class,
+                CashOnHandStatWidget::class,
+                DelinquentOwnersStatWidget::class,
+                OwnersOnTimeStatWidget::class,
+                TotalOwnersStatWidget::class,
+                AssignedAreaStatWidget::class,
                 LotsSummaryStatWidget::class,
                 CollectionsTrendChartWidget::class,
                 TopDelinquentOwnersWidget::class,
@@ -96,6 +100,8 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Finanzas'),
                 NavigationGroup::make('Loteo'),
                 NavigationGroup::make('Importaciones'),
+                NavigationGroup::make('Administración'),
+                NavigationGroup::make('Configuración'),
             ])
             ->middleware([
                 EncryptCookies::class,

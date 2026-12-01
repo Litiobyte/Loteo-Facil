@@ -40,7 +40,7 @@ class ShareHolding extends Model
     /** Muestra sin decimales innecesarios: 4.0000 → 4, 0.5000 → 0.5. */
     public static function displayQuantity(?string $quantity): string
     {
-        return $quantity === null ? '' : (string) BigDecimal::of($quantity)->stripTrailingZeros();
+        return $quantity === null ? '' : (string) BigDecimal::of($quantity)->strippedOfTrailingZeros();
     }
 
     public function propietario(): BelongsTo

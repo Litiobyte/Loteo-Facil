@@ -3,6 +3,43 @@
     vía PanelsRenderHook::HEAD_END. Consumir con var(--lf-*) y fallback solo en
     estilos legacy. No añadir HEX nuevos aquí sin actualizar docs/design-system.md. --}}
 <style>
+    .fi-wi-stats-overview-stat.lf-secondary-stat {
+        padding: 1rem;
+    }
+
+    .lf-secondary-stat .fi-wi-stats-overview-stat-value {
+        font-size: 1.5rem;
+        line-height: 2rem;
+    }
+
+    .participation-history:has(tbody > tr:nth-child(4)) .fi-ta-content {
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+    }
+
+    .participation-history .fi-ta-table thead {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--lf-surface);
+    }
+
+    .participation-histories {
+        display: grid;
+        gap: 1.5rem;
+        align-items: start;
+    }
+
+    .participation-histories > * {
+        min-width: 0;
+    }
+
+    @media (min-width: 80rem) {
+        .participation-histories {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
     :root {
         --lf-green: #1e6432;
         --lf-blue: #0b2e57;

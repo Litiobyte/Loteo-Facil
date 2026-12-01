@@ -2,11 +2,14 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Domain\Documents\Services\DocumentService;
 use App\Domain\Owners\Services\ShareContributionService;
 use App\Domain\Owners\Services\ShareHoldingService;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
+use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ViewParticipation;
 use App\Filament\Forms\ChileanNumberInput;
 use App\Models\CommunitySetting;
+use App\Models\DocumentType;
 use App\Models\Propietario;
 use App\Models\ShareHolding;
 use App\Support\AdminTableColumns;
@@ -20,8 +23,10 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -35,7 +40,11 @@ class ShareHoldingResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-chart-pie';
 
-    protected static ?string $navigationLabel = 'Acciones';
+    protected static ?string $navigationLabel = 'Participaciones';
+
+    protected static ?string $pluralModelLabel = 'Participaciones';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $modelLabel = 'Participación';
 
@@ -64,11 +73,12 @@ class ShareHoldingResource extends Resource
         ];
     }
 
-    public static function ownerField(string $name = 'propietario_id'): Select
+    public static function ownerField(string $name = 'propietario_id', ?int $ownerId = null): Select
     {
-        return Select::make($name)->label('Propietario')->required()->searchable()->options(
-            fn (): array => Propietario::query()->orderBy('id')->get()->mapWithKeys(fn (Propietario $owner): array => [$owner->id => $owner->nombre_completo])->all()
-        );
+        return Select::make($name)->label('Propietario')->required()->searchable()->default($ownerId)
+            ->disabled($ownerId !== null)->dehydrated()->options(
+                fn (): array => Propietario::query()->orderBy('id')->get()->mapWithKeys(fn (Propietario $owner): array => [$owner->id => $owner->nombre_completo])->all()
+            );
     }
 
     public static function historyAction(): Action
@@ -87,11 +97,45 @@ class ShareHoldingResource extends Resource
         return [
             TextInput::make('community')->label('Comunidad')->default('Comunidad de esta instalación')->disabled()->dehydrated(false),
             TextInput::make('quantity')->label('Cantidad de acciones')->required()->rules(['numeric', 'gte:0']),
-            ChileanNumberInput::make('amount')->label('Monto total aportado')->required()->rules(['gte:0'])
+            ChileanNumberInput::make('amount')->decimalAmount()->label('Monto total aportado')->required()->rules(['gte:0'])
                 ->helperText('Independiente de la cantidad de acciones. No se calcula desde un precio unitario.'),
             Textarea::make('reason')->label('Observaciones (opcional)')->maxLength(1000),
             Hidden::make('operation_key')->default(fn (): string => (string) Str::uuid()),
         ];
+    }
+
+    public static function receiptFields(bool $documentTypeRequired = false): array
+    {
+        return [
+            FileUpload::make('receipt')->label('Comprobante (opcional)')->disk('local')->visibility('private')
+                ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])->maxSize(5120)
+                ->storeFiles(false)->preventFilePathTampering()->previewable(false)->openable(false)->downloadable(false)->live(),
+            Select::make('document_type_id')->label('Tipo de documento')
+                ->options(fn (): array => DocumentType::query()->where('community_id', 1)->where('is_active', true)
+                    ->whereHas('modules', fn (Builder $query) => $query->where('module_key', 'acciones'))->pluck('name', 'id')->all())
+                ->required(fn (Get $get): bool => $documentTypeRequired && filled($get('receipt')))
+                ->helperText('Seleccione un tipo para vincular el comprobante al módulo Documentos de la operación.'),
+        ];
+    }
+
+    public static function attachOperationDocument(mixed $result, array $data): mixed
+    {
+        if ($result && filled($data['receipt'] ?? null) && filled($data['document_type_id'] ?? null)) {
+            $entity = $result instanceof ShareHolding
+                ? ($result->movements()->oldest('id')->first() ?? $result)
+                : ($result->holding?->movements()->oldest('id')->first() ?? $result);
+            try {
+                app(DocumentService::class)->upload(
+                    auth()->user(), $entity, DocumentType::query()->findOrFail($data['document_type_id']), $data['receipt']
+                );
+            } catch (\Throwable $exception) {
+                report($exception);
+                Notification::make()->warning()->title('Operación registrada; comprobante pendiente')
+                    ->body('La operación quedó guardada. Adjunte el comprobante desde Documentos del historial o del socio; no repita la adquisición.')->persistent()->send();
+            }
+        }
+
+        return $result;
     }
 
     public static function performOperation(callable $operation): mixed
@@ -107,6 +151,11 @@ class ShareHoldingResource extends Resource
 
     public static function table(Table $table): Table
     {
+        return static::operationsTable($table);
+    }
+
+    public static function operationsTable(Table $table, ?int $ownerId = null): Table
+    {
         $table = static::readOnlyTable($table);
         AdminTableColumns::contentSized($table->getColumns());
         $table->getColumn('propietario.nombre_completo')
@@ -119,31 +168,7 @@ class ShareHoldingResource extends Resource
         $table->getColumn('acquired_at')->sortable()->toggleable();
         $table->getColumn('status')->sortable()->toggleable();
 
-        return $table->headerActions([
-            Action::make('opening')->label('Saldo histórico consolidado')->requiresConfirmation()
-                ->authorize(fn (): bool => auth()->user()?->hasAnyRole(['admin', 'super_admin']) ?? false)
-                ->visible(fn (): bool => CommunitySetting::current()->usesShares())
-                ->modalDescription('Si ya existen acciones, la cantidad debe coincidir con el total actual (incluidas inactivas). Se reutilizarán sin duplicarlas. Registre el saldo inicial antes de nuevas adquisiciones con aporte.')
-                ->schema([static::ownerField(), DatePicker::make('reference_date')->label('Fecha de referencia (opcional)')->maxDate(today()), ...static::registrationFields()])
-                ->action(fn (array $data) => static::performOperation(fn () => app(ShareContributionService::class)->recordOpening(
-                    Propietario::query()->findOrFail($data['propietario_id']), (string) $data['quantity'], (string) $data['amount'],
-                    $data['reference_date'] ?? null, $data['reason'] ?? null, $data['operation_key'], auth()->user()
-                ))),
-            Action::make('acquire')->label('Nueva adquisición y aporte')
-                ->authorize(fn (): bool => auth()->user()?->hasAnyRole(['admin', 'super_admin']) ?? false)
-                ->visible(fn (): bool => CommunitySetting::current()->usesShares())
-                ->schema([
-                    static::ownerField(), DatePicker::make('acquired_at')->label('Adquisición')->default(today())->maxDate(today())->required(),
-                    ...static::registrationFields(),
-                    FileUpload::make('receipt')->label('Comprobante (opcional)')->disk('local')->visibility('private')
-                        ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])->maxSize(5120)
-                        ->storeFiles(false)->preventFilePathTampering()->previewable(false)->openable(false)->downloadable(false),
-                ])
-                ->action(fn (array $data) => static::performOperation(fn () => app(ShareContributionService::class)->acquire(
-                    Propietario::query()->findOrFail($data['propietario_id']), (string) $data['quantity'], (string) $data['amount'],
-                    $data['acquired_at'], $data['reason'] ?? null, $data['operation_key'], auth()->user(), $data['receipt'] ?? null
-                ))),
-        ])->recordActions([
+        return $table->headerActions(static::registrationActions($ownerId))->recordActions([
             static::historyAction(),
             Action::make('adjust')->label('Ajustar')->requiresConfirmation()
                 ->authorize(fn (): bool => auth()->user()?->hasAnyRole(['admin', 'super_admin']) ?? false)
@@ -164,6 +189,51 @@ class ShareHoldingResource extends Resource
         ]);
     }
 
+    /** @return array<Action> */
+    public static function registrationActions(?int $ownerId = null): array
+    {
+        return [
+            Action::make('opening')->label('Saldo histórico consolidado')->requiresConfirmation()
+                ->authorize(fn (): bool => auth()->user()?->hasAnyRole(['admin', 'super_admin']) ?? false)
+                ->visible(fn (): bool => CommunitySetting::current()->usesShares())
+                ->modalDescription('Si ya existen acciones, la cantidad debe coincidir con el total actual (incluidas inactivas). Se reutilizarán sin duplicarlas. Registre el saldo inicial antes de nuevas adquisiciones con aporte.')
+                ->schema([
+                    static::ownerField(ownerId: $ownerId), DatePicker::make('reference_date')->label('Fecha de referencia (opcional)')->maxDate(today()),
+                    Toggle::make('unknown_amount')->label('Importe histórico desconocido')->live(),
+                    ...array_map(function ($field) {
+                        if ($field->getName() === 'amount') {
+                            $field->required(fn (Get $get): bool => ! $get('unknown_amount'))->disabled(fn (Get $get): bool => (bool) $get('unknown_amount'));
+                        }
+
+                        return $field;
+                    }, static::registrationFields()),
+                    ...static::receiptFields(true),
+                ])
+                ->action(fn (array $data) => static::attachOperationDocument(static::performOperation(fn () => ($data['unknown_amount'] ?? false)
+                    ? app(ShareHoldingService::class)->initializeHistorical(
+                        Propietario::query()->findOrFail($ownerId ?? $data['propietario_id']), (string) $data['quantity'], $data['reference_date'] ?? null,
+                        $data['operation_key'], $data['reason'] ?? 'Saldo histórico sin importe informado', auth()->user()
+                    )
+                    : app(ShareContributionService::class)->recordOpening(
+                        Propietario::query()->findOrFail($ownerId ?? $data['propietario_id']), (string) $data['quantity'], (string) $data['amount'],
+                        $data['reference_date'] ?? null, $data['reason'] ?? null, $data['operation_key'], auth()->user()
+                    )), $data)),
+            Action::make('acquire')->label('Nueva adquisición y aporte')
+                ->authorize(fn (): bool => auth()->user()?->hasAnyRole(['admin', 'super_admin']) ?? false)
+                ->visible(fn (): bool => CommunitySetting::current()->usesShares())
+                ->schema([
+                    static::ownerField(ownerId: $ownerId), DatePicker::make('acquired_at')->label('Adquisición')->default(today())->maxDate(today())->required(),
+                    ...static::registrationFields(),
+                    ...static::receiptFields(),
+                ])
+                ->action(fn (array $data) => static::attachOperationDocument(static::performOperation(fn () => app(ShareContributionService::class)->acquire(
+                    Propietario::query()->findOrFail($ownerId ?? $data['propietario_id']), (string) $data['quantity'], (string) $data['amount'],
+                    $data['acquired_at'], $data['reason'] ?? null, $data['operation_key'], auth()->user(),
+                    filled($data['document_type_id'] ?? null) ? null : ($data['receipt'] ?? null)
+                )), $data)),
+        ];
+    }
+
     public static function readOnlyTable(Table $table): Table
     {
         return $table->columns([
@@ -182,6 +252,9 @@ class ShareHoldingResource extends Resource
 
     public static function getPages(): array
     {
-        return ['index' => ManageShareHoldings::route('/')];
+        return [
+            'index' => ManageShareHoldings::route('/'),
+            'view' => ViewParticipation::route('/socio/{owner}'),
+        ];
     }
 }

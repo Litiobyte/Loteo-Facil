@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Maps\Services\MapPersistenceService;
+use App\Models\ExpenseCategory;
 use App\Models\Lote;
 use App\Models\Propietario;
 use Database\Seeders\DatabaseSeeder;
@@ -28,6 +29,11 @@ class InitialDataSeederTest extends TestCase
 
         // 45 del seeder + 1 propietario demo de DatabaseSeeder (propietario@loteofacil.cl)
         $this->assertSame(46, $propietariosConRol);
+        $this->assertDatabaseCount('expenses', 12);
+        $this->assertDatabaseHas('expenses', [
+            'title' => 'Honorarios contables mayo',
+            'expense_category_id' => ExpenseCategory::query()->where('name', 'Contabilidad')->sole()->id,
+        ]);
 
         app(MapPersistenceService::class)->ensureDefaultLayers(1);
 

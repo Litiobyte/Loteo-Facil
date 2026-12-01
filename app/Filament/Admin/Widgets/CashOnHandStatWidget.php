@@ -8,9 +8,9 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class CashOnHandStatWidget extends StatsOverviewWidget
 {
-    protected static ?int $sort = 13;
+    protected static ?int $sort = 12;
 
-    protected int|string|array $columnSpan = 4;
+    protected int|string|array $columnSpan = ['md' => 4, '2xl' => 6];
 
     protected ?string $pollingInterval = '30s';
 

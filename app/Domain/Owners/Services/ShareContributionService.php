@@ -127,14 +127,44 @@ class ShareContributionService
         ];
     }
 
+    /** Ids de socios con acciones cuyo aporte histórico no está informado. @return array<int> */
+    public function ownerIdsWithUnknownHistory(): array
+    {
+        return Propietario::query()
+            ->where(fn ($query) => $query->whereHas('shareHoldings')->orWhereHas('shareContributions'))
+            ->with(['shareHoldings', 'shareContributions'])
+            ->get()
+            ->filter(fn (Propietario $owner): bool => $this->summary($owner)['has_unknown_history'])
+            ->pluck('id')
+            ->all();
+    }
+
     public function downloadReceipt(ShareContribution $contribution, User $actor): StreamedResponse
+    {
+        return $this->receiptResponse($contribution, $actor, false);
+    }
+
+    public function previewReceipt(ShareContribution $contribution, User $actor): StreamedResponse
+    {
+        return $this->receiptResponse($contribution, $actor, true);
+    }
+
+    private function receiptResponse(ShareContribution $contribution, User $actor, bool $preview): StreamedResponse
     {
         abort_unless($actor->can('view', $contribution), 403);
         $path = $contribution->receipt_path;
         abort_unless(is_string($path) && str_starts_with($path, 'share-contributions/') && ! str_contains($path, '..'), 404);
         abort_unless(Storage::disk('local')->exists($path), 404);
 
-        return Storage::disk('local')->download($path, 'comprobante-aporte-'.$contribution->id.'.'.pathinfo($path, PATHINFO_EXTENSION));
+        $mime = Storage::disk('local')->mimeType($path);
+        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true), 404);
+
+        return Storage::disk('local')->response($path, 'comprobante-aporte-'.$contribution->id.'.'.pathinfo($path, PATHINFO_EXTENSION), [
+            'Content-Type' => $mime,
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "sandbox; default-src 'none'",
+            'Cache-Control' => 'private, no-store',
+        ], $preview ? 'inline' : 'attachment');
     }
 
     /** @param array<string, mixed> $request */

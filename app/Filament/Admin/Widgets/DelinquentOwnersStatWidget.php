@@ -10,9 +10,9 @@ class DelinquentOwnersStatWidget extends StatsOverviewWidget
 {
     use InteractsWithOwnerDelinquencyMetrics;
 
-    protected static ?int $sort = 12;
+    protected static ?int $sort = 13;
 
-    protected int|string|array $columnSpan = 4;
+    protected int|string|array $columnSpan = ['md' => 3, '2xl' => 5];
 
     protected ?string $pollingInterval = '30s';
 
@@ -21,9 +21,10 @@ class DelinquentOwnersStatWidget extends StatsOverviewWidget
         $metrics = $this->getOwnerDelinquencyMetrics();
 
         return [
-            Stat::make('Propietarios morosos', number_format($metrics['delinquent_owners_count'], 0, ',', '.'))
-                ->description('Propietarios con cobros pendientes o parciales')
+            Stat::make('Socios morosos', number_format($metrics['delinquent_owners_count'], 0, ',', '.'))
+                ->description('Con cobros pendientes o parciales')
                 ->icon('heroicon-o-user-minus')
+                ->extraAttributes(['class' => 'lf-secondary-stat'])
                 ->color($metrics['delinquent_owners_count'] > 0 ? 'danger' : 'success'),
         ];
     }

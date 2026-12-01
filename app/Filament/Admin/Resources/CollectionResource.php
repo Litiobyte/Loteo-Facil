@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources;
 
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
+use App\Domain\Collections\Services\BulkCollectionApplicationService;
 use App\Domain\Collections\Services\CollectionApplicationService;
 use App\Filament\Admin\Resources\CollectionResource\Pages\CreateCollection;
 use App\Filament\Admin\Resources\CollectionResource\Pages\EditCollection;
@@ -11,12 +12,15 @@ use App\Filament\Admin\Resources\CollectionResource\Pages\ListCollections;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ViewCollection;
 use App\Filament\Admin\Resources\CollectionResource\RelationManagers\AllocationsRelationManager;
 use App\Filament\Forms\ChileanNumberInput;
+use App\Filament\Forms\FinancialReceipt;
 use App\Models\Collection;
 use App\Models\PartnerCharge;
 use App\Support\AdminTableColumns;
 use BackedEnum;
 use DomainException;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -32,12 +36,12 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -63,8 +67,14 @@ class CollectionResource extends Resource
     {
         return $schema
             ->components([
+                Section::make()
+                    ->compact()
+                    ->divided()
+                    ->schema([
                 Section::make('Información del Recaudacion')
-                    ->columns(2)
+                    ->contained(false)
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         Select::make('propietario_id')
                             ->label('Propietario')
@@ -120,8 +130,16 @@ class CollectionResource extends Resource
                             ->rows(3)
                             ->columnSpanFull(),
                     ]),
+                Section::make('Comprobante (opcional)')
+                    ->visibleOn('create')
+                    ->contained(false)
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                    ->schema(FinancialReceipt::fields()),
                 Section::make('Aplicación del Recaudacion')
                     ->visibleOn('edit')
+                    ->contained(false)
+                    ->compact()
                     ->columns(3)
                     ->schema([
                         Select::make('status')
@@ -145,6 +163,7 @@ class CollectionResource extends Resource
                             ->prefix('$')
                             ->disabled()
                             ->dehydrated(false),
+                    ]),
                     ]),
             ]);
     }
@@ -198,20 +217,19 @@ class CollectionResource extends Resource
                 TextColumn::make('propietario.nombre')
                     ->label('Propietario')
                     ->state(fn (Collection $record): string => $record->propietario?->nombre_completo ?? '-')
-                    ->searchable(['propietario.nombre', 'propietario.apellido'])
-                    ->sortable(['propietario.nombre', 'propietario.apellido']),
+                    ->searchable(['nombre', 'apellido'])
+                    ->sortable(['propietario.nombre', 'propietario.apellido'])
+                    ->toggleable(),
                 TextColumn::make('amount')
                     ->label('Monto')
                     ->money('CLP', locale: 'es_CL')
                     ->sortable()
-                    ->summarize(
-                        Sum::make()
-                            ->money('CLP', locale: 'es_CL'),
-                    ),
+                    ->toggleable(),
                 TextColumn::make('collection_date')
                     ->label('Fecha de pago')
                     ->date('d/m/Y')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('collection_method')
                     ->label('Método')
                     ->badge()
@@ -221,22 +239,26 @@ class CollectionResource extends Resource
                         CollectionMethod::Transferencia => 'info',
                         CollectionMethod::Cheque => 'warning',
                         CollectionMethod::Otro => 'gray',
-                    }),
+                    })
+                    ->toggleable(),
                 TextColumn::make('status')
                     ->label('Estado')
                     ->badge()
                     ->formatStateUsing(fn (CollectionStatus|string $state): string => static::getStatusLabel($state))
-                    ->color(fn (CollectionStatus|string $state): string => static::getStatusColor($state)),
+                    ->color(fn (CollectionStatus|string $state): string => static::getStatusColor($state))
+                    ->toggleable(),
                 TextColumn::make('applied_amount')
                     ->label('Monto aplicado')
                     ->money('CLP', locale: 'es_CL')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('unapplied_amount')
                     ->label('Monto no aplicado')
                     ->money('CLP', locale: 'es_CL')
                     ->badge()
                     ->color(fn ($state): string => (float) $state > 0 ? 'warning' : 'success')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('created_at')
                     ->label('Creado')
                     ->dateTime('d/m/Y H:i')
@@ -301,123 +323,150 @@ class CollectionResource extends Resource
                     }),
             ])
             ->recordActions([
-                ViewAction::make(),
-                Action::make('apply_automatically')
-                    ->label('Aplicar automáticamente')
-                    ->icon('heroicon-o-calculator')
-                    ->color('success')
-                    ->visible(fn (Collection $record): bool => static::canApplyCollection($record))
-                    ->requiresConfirmation()
-                    ->modalHeading('Aplicar pago automáticamente')
-                    ->modalDescription(fn (Collection $record): string => static::buildAutomaticPreviewDescription($record))
-                    ->modalSubmitActionLabel('Aplicar pago')
-                    ->action(function (Collection $record): void {
-                        try {
-                            $allocationCount = static::applyAutomatically($record);
+                ActionGroup::make([
+                    ViewAction::make(),
+                    Action::make('apply_automatically')
+                        ->label('Aplicar automáticamente')
+                        ->icon('heroicon-o-calculator')
+                        ->color('success')
+                        ->visible(fn (Collection $record): bool => static::canApplyCollection($record))
+                        ->requiresConfirmation()
+                        ->modalHeading('Aplicar pago automáticamente')
+                        ->modalDescription(fn (Collection $record): string => static::buildAutomaticPreviewDescription($record))
+                        ->modalSubmitActionLabel('Aplicar pago')
+                        ->action(function (Collection $record): void {
+                            try {
+                                $allocationCount = static::applyAutomatically($record);
+
+                                Notification::make()
+                                    ->title('Recaudacion aplicado correctamente')
+                                    ->body("Se generaron {$allocationCount} asignaciones.")
+                                    ->success()
+                                    ->send();
+                            } catch (DomainException $exception) {
+                                Notification::make()
+                                    ->title('No se pudo aplicar el pago')
+                                    ->body($exception->getMessage())
+                                    ->danger()
+                                    ->send();
+                            } catch (\Throwable $exception) {
+                                Notification::make()
+                                    ->title('Error inesperado al aplicar el pago')
+                                    ->body($exception->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
+                    Action::make('apply_manually')
+                        ->label('Aplicar manualmente')
+                        ->icon('heroicon-o-pencil-square')
+                        ->color('primary')
+                        ->visible(fn (Collection $record): bool => static::canApplyCollection($record))
+                        ->modalHeading('Aplicar pago manualmente')
+                        ->modalDescription(fn (Collection $record): string => 'Saldo disponible para aplicar: $'.number_format((float) $record->unapplied_amount, 0, ',', '.'))
+                        ->modalSubmitActionLabel('Aplicar manualmente')
+                        ->form([
+                            Repeater::make('allocations')
+                                ->label('Asignaciones')
+                                ->defaultItems(1)
+                                ->minItems(1)
+                                ->schema([
+                                    Select::make('charge_id')
+                                        ->label('Cobro')
+                                        ->required()
+                                        ->searchable()
+                                        ->disableOptionsWhenSelectedInSiblingRepeaterItems()
+                                        ->options(fn (Collection $record): array => static::getAvailableChargeOptions($record))
+                                        ->helperText('Solo se muestran cobros impagos del mismo propietario.'),
+                                    ChileanNumberInput::make('amount')
+                                        ->label('Monto a aplicar')
+                                        ->required()
+                                        ->minValue(0.01)
+                                        ->prefix('$')
+                                        ->validationMessages([
+                                            'required' => 'Debe ingresar el monto a aplicar.',
+                                            'min' => 'El monto debe ser mayor a 0.',
+                                        ]),
+                                ])
+                                ->validationMessages([
+                                    'min' => 'Debe ingresar al menos una asignación.',
+                                ]),
+                        ])
+                        ->action(function (Collection $record, array $data): void {
+                            try {
+                                $allocationCount = static::applyManually($record, $data['allocations'] ?? []);
+
+                                Notification::make()
+                                    ->title('Recaudacion aplicado manualmente')
+                                    ->body("Se generaron {$allocationCount} asignaciones.")
+                                    ->success()
+                                    ->send();
+                            } catch (ValidationException $exception) {
+                                throw $exception;
+                            } catch (DomainException $exception) {
+                                Notification::make()
+                                    ->title('No se pudo aplicar manualmente')
+                                    ->body($exception->getMessage())
+                                    ->danger()
+                                    ->send();
+                            } catch (\Throwable $exception) {
+                                Notification::make()
+                                    ->title('Error inesperado al aplicar manualmente')
+                                    ->body($exception->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
+                    EditAction::make()
+                        ->visible(fn (Collection $record): bool => static::canEdit($record)),
+                    Action::make('cancel_payment')
+                        ->label('Cancelar pago')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('danger')
+                        ->visible(fn (Collection $record): bool => $record->status !== CollectionStatus::Cancelled)
+                        ->requiresConfirmation()
+                        ->modalHeading('Cancelar pago')
+                        ->modalDescription('Esta acción marcará el pago como cancelado y bloqueará su edición.')
+                        ->action(function (Collection $record): void {
+                            static::cancelCollection($record);
 
                             Notification::make()
-                                ->title('Recaudacion aplicado correctamente')
-                                ->body("Se generaron {$allocationCount} asignaciones.")
+                                ->title('Recaudacion cancelado')
                                 ->success()
                                 ->send();
-                        } catch (DomainException $exception) {
-                            Notification::make()
-                                ->title('No se pudo aplicar el pago')
-                                ->body($exception->getMessage())
-                                ->danger()
-                                ->send();
-                        } catch (\Throwable $exception) {
-                            Notification::make()
-                                ->title('Error inesperado al aplicar el pago')
-                                ->body($exception->getMessage())
-                                ->danger()
-                                ->send();
-                        }
-                    }),
-                Action::make('apply_manually')
-                    ->label('Aplicar manualmente')
-                    ->icon('heroicon-o-pencil-square')
-                    ->color('primary')
-                    ->visible(fn (Collection $record): bool => static::canApplyCollection($record))
-                    ->modalHeading('Aplicar pago manualmente')
-                    ->modalDescription(fn (Collection $record): string => 'Saldo disponible para aplicar: $'.number_format((float) $record->unapplied_amount, 0, ',', '.'))
-                    ->modalSubmitActionLabel('Aplicar manualmente')
-                    ->form([
-                        Repeater::make('allocations')
-                            ->label('Asignaciones')
-                            ->defaultItems(1)
-                            ->minItems(1)
-                            ->schema([
-                                Select::make('charge_id')
-                                    ->label('Cobro')
-                                    ->required()
-                                    ->searchable()
-                                    ->disableOptionsWhenSelectedInSiblingRepeaterItems()
-                                    ->options(fn (Collection $record): array => static::getAvailableChargeOptions($record))
-                                    ->helperText('Solo se muestran cobros impagos del mismo propietario.'),
-                                ChileanNumberInput::make('amount')
-                                    ->label('Monto a aplicar')
-                                    ->required()
-                                    ->minValue(0.01)
-                                    ->prefix('$')
-                                    ->validationMessages([
-                                        'required' => 'Debe ingresar el monto a aplicar.',
-                                        'min' => 'El monto debe ser mayor a 0.',
-                                    ]),
-                            ])
-                            ->validationMessages([
-                                'min' => 'Debe ingresar al menos una asignación.',
-                            ]),
-                    ])
-                    ->action(function (Collection $record, array $data): void {
-                        try {
-                            $allocationCount = static::applyManually($record, $data['allocations'] ?? []);
-
-                            Notification::make()
-                                ->title('Recaudacion aplicado manualmente')
-                                ->body("Se generaron {$allocationCount} asignaciones.")
-                                ->success()
-                                ->send();
-                        } catch (ValidationException $exception) {
-                            throw $exception;
-                        } catch (DomainException $exception) {
-                            Notification::make()
-                                ->title('No se pudo aplicar manualmente')
-                                ->body($exception->getMessage())
-                                ->danger()
-                                ->send();
-                        } catch (\Throwable $exception) {
-                            Notification::make()
-                                ->title('Error inesperado al aplicar manualmente')
-                                ->body($exception->getMessage())
-                                ->danger()
-                                ->send();
-                        }
-                    }),
-                EditAction::make()
-                    ->visible(fn (Collection $record): bool => static::canEdit($record)),
-                Action::make('cancel_payment')
-                    ->label('Cancelar pago')
-                    ->icon('heroicon-o-x-circle')
-                    ->color('danger')
-                    ->visible(fn (Collection $record): bool => $record->status !== CollectionStatus::Cancelled)
-                    ->requiresConfirmation()
-                    ->modalHeading('Cancelar pago')
-                    ->modalDescription('Esta acción marcará el pago como cancelado y bloqueará su edición.')
-                    ->action(function (Collection $record): void {
-                        static::cancelCollection($record);
-
-                        Notification::make()
-                            ->title('Recaudacion cancelado')
-                            ->success()
-                            ->send();
-                    }),
-                DeleteAction::make()
-                    ->requiresConfirmation()
-                    ->visible(fn (Collection $record): bool => static::canDelete($record)),
+                        }),
+                    DeleteAction::make()
+                        ->requiresConfirmation()
+                        ->visible(fn (Collection $record): bool => static::canDelete($record)),
+                ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    BulkAction::make('apply_automatically')
+                        ->label('Aplicar automáticamente')
+                        ->icon('heroicon-o-calculator')
+                        ->color('success')
+                        ->authorize(fn (): bool => static::canAccess())
+                        ->requiresConfirmation()
+                        ->modalHeading('Aplicar recaudaciones seleccionadas')
+                        ->modalDescription('Cada recaudación se aplicará a los cobros pendientes de su propietario, por antigüedad. Si una no puede aplicarse, se revertirá toda la selección.')
+                        ->action(function (EloquentCollection $records): void {
+                            try {
+                                $result = app(BulkCollectionApplicationService::class)->applyAutomatically($records, auth()->user());
+                                Notification::make()
+                                    ->title('Recaudaciones aplicadas')
+                                    ->body("{$result['payments']} recaudaciones · {$result['allocations']} aplicaciones generadas.")
+                                    ->success()
+                                    ->send();
+                            } catch (DomainException $exception) {
+                                Notification::make()
+                                    ->title('No se aplicó ninguna recaudación')
+                                    ->body($exception->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        })
+                        ->deselectRecordsAfterCompletion(),
                     DeleteBulkAction::make()
                         ->authorize(fn (): bool => static::canAccess())
                         ->requiresConfirmation()

@@ -160,7 +160,7 @@ class ShareHoldingService
             'quantity' => ['required', 'regex:/^\d{1,10}(\.\d{1,4})?$/', 'numeric', $allowZero ? 'gte:0' : 'gt:0'],
         ])->validate();
         $number = BigDecimal::of($quantity);
-        if (! $number->isEqualTo($number->toScale($settings->share_precision, RoundingMode::DOWN))) {
+        if (! $number->isEqualTo($number->toScale($settings->share_precision, RoundingMode::Down))) {
             throw new DomainException('La cantidad excede la precisión de la comunidad.');
         }
     }

@@ -12,6 +12,8 @@ class ChileanNumberInput extends TextInput
 {
     protected bool $isSurface = false;
 
+    protected bool $allowsDecimalAmount = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -31,7 +33,9 @@ class ChileanNumberInput extends TextInput
                 ? ['numeric']
                 : ($this->isSurface
                     ? ['regex:/^-?\d+(?:\.\d{1,4})?$/D', 'numeric']
-                    : ['regex:/^-?\d+$/D', 'numeric']))
+                    : ($this->allowsDecimalAmount
+                        ? ['regex:/^-?\d+(?:\.\d{1,2})?$/D', 'numeric']
+                        : ['regex:/^-?\d+$/D', 'numeric'])))
             ->validationMessages(['regex' => 'Ingrese un monto entero, sin decimales.']);
     }
 
@@ -42,6 +46,15 @@ class ChileanNumberInput extends TextInput
         return $this
             ->mask(RawJs::make('/^-?[\\d.]*(?:,\\d{0,4})?$/.test($input) ? $money($input, ",", ".", 4) : null'))
             ->validationMessages(['regex' => 'Ingrese una superficie válida, con hasta 4 decimales.']);
+    }
+
+    public function decimalAmount(): static
+    {
+        $this->allowsDecimalAmount = true;
+
+        return $this
+            ->mask(RawJs::make('/^-?[\\d.]*(?:,\\d{0,2})?$/.test($input) ? $money($input, ",", ".", 2) : null'))
+            ->validationMessages(['regex' => 'Ingrese un monto válido, con hasta 2 decimales.']);
     }
 
     protected function preservesHistoricalAmount(): bool

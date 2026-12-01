@@ -7,12 +7,17 @@ use App\Domain\Owners\Services\ShareHoldingService;
 use App\Filament\Admin\Resources\AccountingPeriods\Pages\ListAccountingPeriods;
 use App\Filament\Admin\Resources\CollectionResource;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ListCollections;
+use App\Filament\Admin\Resources\CommunitySettingResource;
 use App\Filament\Admin\Resources\CommunitySettingResource\Pages\ManageCommunitySettings;
+use App\Filament\Admin\Resources\DocumentTypes\DocumentTypeResource;
+use App\Filament\Admin\Resources\ExpenseCategoryResource;
 use App\Filament\Admin\Resources\ExpenseCategoryResource\Pages\ManageExpenseCategories;
 use App\Filament\Admin\Resources\ExpenseFundingPayments\Pages\ListExpenseFundingPayments;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Filament\Admin\Resources\PartnerChargeResource\Pages\ListPartnerCharges;
+use App\Filament\Admin\Resources\ShareHoldingResource;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
+use App\Filament\Resources\Users\UserResource;
 use App\Models\Collection;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
@@ -20,6 +25,7 @@ use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -43,6 +49,34 @@ class FilamentAdminTableDefaultsTest extends TestCase
     public function test_admin_panel_uses_full_content_width(): void
     {
         $this->assertSame(Width::Full, Filament::getPanel('admin')->getMaxContentWidth());
+    }
+
+    public function test_configuration_navigation_is_last_and_contains_settings_in_order(): void
+    {
+        $groups = collect(Filament::getPanel('admin')->getNavigation())->values();
+
+        $this->assertSame([
+            'Finanzas',
+            'Loteo',
+            'Importaciones',
+            'Administración',
+            'Configuración',
+        ], $groups->map(fn ($group): ?string => $group->getLabel())->filter()->values()->all());
+
+        $items = collect($groups->last()->getItems())->values();
+
+        $this->assertSame([
+            DocumentTypeResource::getNavigationLabel(),
+            ExpenseCategoryResource::getNavigationLabel(),
+            'Configuración de comunidad',
+        ], $items->map(fn ($item): string => $item->getLabel())->all());
+        $this->assertSame([
+            DocumentTypeResource::getUrl(),
+            ExpenseCategoryResource::getUrl(),
+            CommunitySettingResource::getUrl(),
+        ], $items->map(fn ($item): string => $item->getUrl())->all());
+
+        $this->get(CommunitySettingResource::getUrl())->assertOk();
     }
 
     public function test_admin_tables_offer_search_column_selection_and_sorting(): void
@@ -75,6 +109,27 @@ class FilamentAdminTableDefaultsTest extends TestCase
         }
     }
 
+    public function test_participations_is_a_single_root_item_immediately_after_users(): void
+    {
+        app(CommunitySettingsService::class)->update([
+            'mode' => 'shares', 'square_meters_per_share' => '800', 'share_precision' => 4, 'authorized_shares' => null,
+        ], 'Prueba navegación', auth()->user());
+
+        $groups = collect(Filament::getPanel('admin')->getNavigation());
+        $this->assertSame(['Finanzas', 'Loteo', 'Importaciones', 'Administración', 'Configuración'],
+            collect(Filament::getPanel('admin')->getNavigationGroups())->map(fn ($group): ?string => $group->getLabel())->values()->all());
+        $this->assertSame(['Finanzas', 'Importaciones', 'Administración', 'Configuración'],
+            $groups->map(fn ($group): ?string => $group->getLabel())->filter()->values()->all());
+        $rootItems = collect($groups->first(fn ($group): bool => $group->getLabel() === null)->getItems())->values();
+        $usersIndex = $rootItems->search(fn ($item): bool => $item->getUrl() === UserResource::getUrl());
+
+        $this->assertNotFalse($usersIndex);
+        $this->assertNull(ShareHoldingResource::getNavigationGroup());
+        $this->assertSame(ShareHoldingResource::getUrl(), $rootItems[$usersIndex + 1]->getUrl());
+        $this->assertCount(1, $groups->flatMap(fn ($group) => $group->getItems())
+            ->filter(fn ($item): bool => $item->getLabel() === 'Participaciones'));
+    }
+
     public function test_collection_bulk_delete_preserves_payments_with_allocations(): void
     {
         $charge = PartnerCharge::factory()->create(['amount' => 100, 'paid_amount' => 0, 'remaining_amount' => 100]);
@@ -90,6 +145,22 @@ class FilamentAdminTableDefaultsTest extends TestCase
         $this->assertSame(1, $allocated->allocations()->count());
     }
 
+    public function test_collection_table_columns_are_all_toggleable(): void
+    {
+        $page = Livewire::test(ListCollections::class);
+        $columns = CollectionResource::table(Table::make($page->instance()))->getColumns();
+
+        $this->assertNotEmpty($columns);
+        foreach ($columns as $column) {
+            $this->assertTrue($column->isToggleable(), "La columna {$column->getName()} debe ser toggleable.");
+        }
+        $visible = collect($columns)->filter(fn ($column): bool => $column->isToggleable() && ! $column->isToggledHiddenByDefault())->keys()->all();
+        $this->assertSame(
+            ['propietario.nombre', 'amount', 'collection_date', 'collection_method', 'status', 'applied_amount', 'unapplied_amount'],
+            $visible,
+        );
+    }
+
     public function test_share_table_searches_and_sorts_real_owner_name_columns(): void
     {
         app(CommunitySettingsService::class)->update([
@@ -102,13 +173,13 @@ class FilamentAdminTableDefaultsTest extends TestCase
         $second = $service->acquire($other, '20', today()->toDateString(), 'table-second', 'Prueba', auth()->user());
 
         Livewire::test(ManageShareHoldings::class)
-            ->sortTable('propietario.nombre_completo')
-            ->assertCanSeeTableRecords([$second, $first], inOrder: true)
-            ->sortTable('propietario.nombre_completo', 'desc')
-            ->assertCanSeeTableRecords([$first, $second], inOrder: true)
+            ->sortTable('nombre_completo')
+            ->assertCanSeeTableRecords([$owner, $other], inOrder: true)
+            ->sortTable('nombre_completo', 'desc')
+            ->assertCanSeeTableRecords([$other, $owner], inOrder: true)
             ->searchTable('Zeta')
-            ->assertCanSeeTableRecords([$first])
-            ->assertCanNotSeeTableRecords([$second]);
+            ->assertCanSeeTableRecords([$owner])
+            ->assertCanNotSeeTableRecords([$other]);
     }
 
     public function test_protected_tables_do_not_offer_bulk_deletion(): void
