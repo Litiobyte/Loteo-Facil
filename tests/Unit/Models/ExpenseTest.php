@@ -13,6 +13,17 @@ class ExpenseTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_distributed_expense_allows_title_and_notes_but_still_blocks_amount_changes(): void
+    {
+        $expense = Expense::factory()->distributed()->create();
+        $expense->update(['title' => 'Título corregido', 'notes' => 'Nota corregida']);
+        $this->assertSame('Título corregido', $expense->fresh()->title);
+        $this->assertSame('Nota corregida', $expense->fresh()->notes);
+
+        $this->expectException(\DomainException::class);
+        $expense->update(['amount' => $expense->amount + 1]);
+    }
+
     public function test_belongs_to_category_relation_works(): void
     {
         $expense = Expense::factory()->create();
