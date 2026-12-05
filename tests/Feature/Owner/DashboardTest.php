@@ -72,8 +72,10 @@ class DashboardTest extends TestCase
 
         $this->assertSame([
             'Mi comunidad', 'Mi participación', 'Mis cobros', 'Mis pagos',
-            'Estado de cuenta', 'Mis documentos', 'Mi perfil', 'Mis lotes', 'Mapa del Loteo',
+            'Estado de cuenta', 'Todos los documentos', 'Mi perfil', 'Mis lotes', 'Mapa del Loteo',
         ], $labels);
+        $this->assertSame(['Todos los documentos'], collect($groups->first(fn ($group): bool => $group->getLabel() === 'Archivos')->getItems())
+            ->map(fn ($item): string => $item->getLabel())->all());
         foreach ($groups as $group) {
             $this->assertNull($group->getIcon());
         }
