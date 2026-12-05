@@ -184,7 +184,7 @@ class FilamentExpenseResourcesTest extends TestCase
         $this->assertFalse(ExpenseResource::canAccess());
     }
 
-    public function test_only_registered_expenses_can_be_edited_or_deleted_from_resource(): void
+    public function test_registered_and_distributed_expenses_can_be_edited_but_only_registered_can_be_deleted(): void
     {
         Role::findOrCreate('admin', 'web');
 
@@ -200,7 +200,7 @@ class FilamentExpenseResourcesTest extends TestCase
         $this->assertTrue(ExpenseResource::canEdit($registeredExpense));
         $this->assertTrue(ExpenseResource::canDelete($registeredExpense));
 
-        $this->assertFalse(ExpenseResource::canEdit($distributedExpense));
+        $this->assertTrue(ExpenseResource::canEdit($distributedExpense));
         $this->assertFalse(ExpenseResource::canDelete($distributedExpense));
 
         $this->assertFalse(ExpenseResource::canEdit($cancelledExpense));

@@ -4,11 +4,12 @@ namespace App\Filament\Admin\Resources\ExpenseResource\Pages;
 
 use App\Domain\Expenses\Services\RecurringExpenseService;
 use App\Filament\Admin\Resources\ExpenseResource;
+use App\Filament\Forms\ExpenseAttachments;
 use App\Filament\Forms\FinancialReceipt;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
-use Filament\Support\Exceptions\Halt;
 use Filament\Support\Enums\Width;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
 
 class CreateExpense extends CreateRecord
@@ -16,6 +17,8 @@ class CreateExpense extends CreateRecord
     protected static string $resource = ExpenseResource::class;
 
     private array $receipt = [];
+
+    private array $attachments = [];
 
     public function getMaxContentWidth(): Width|string|null
     {
@@ -25,6 +28,8 @@ class CreateExpense extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         $this->receipt = FinancialReceipt::take($data);
+        $this->attachments = $data['attachments'] ?? [];
+        unset($data['attachments']);
         $data['created_by'] = auth()->id();
 
         if ($data['is_recurring'] ?? false) {
@@ -45,6 +50,7 @@ class CreateExpense extends CreateRecord
     protected function afterCreate(): void
     {
         FinancialReceipt::attach($this->record, $this->receipt);
+        ExpenseAttachments::attach($this->record, $this->attachments, $this->receipt['receipt'] ?? null);
     }
 
     protected function getCreatedNotificationTitle(): ?string
