@@ -48,7 +48,7 @@ class UserResource extends Resource
                     ->required()
                     ->maxLength(255),
                 TextInput::make('email')
-                    ->label('Email')
+                    ->label('Correo electrónico')
                     ->email()
                     ->required()
                     ->maxLength(255)
@@ -86,7 +86,7 @@ class UserResource extends Resource
                     ->sortable()
                     ->searchable(),
                 TextColumn::make('email')
-                    ->label('Email')
+                    ->label('Correo electrónico')
                     ->sortable()
                     ->searchable(),
                 TextColumn::make('owner_access')

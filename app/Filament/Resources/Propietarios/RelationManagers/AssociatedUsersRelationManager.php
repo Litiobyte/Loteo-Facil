@@ -41,7 +41,7 @@ class AssociatedUsersRelationManager extends RelationManager
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('email')
-                    ->label('Email')
+                    ->label('Correo electrónico')
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('association_type')
