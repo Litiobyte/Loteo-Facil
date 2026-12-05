@@ -115,7 +115,7 @@ class DocumentIntegrationTest extends TestCase
             Livewire::test(DocumentManager::class, ['entity' => $record, 'moduleKey' => 'finanzas'])
                 ->set('typeId', $type->id)
                 ->set('files', [UploadedFile::fake()->createWithContent('prueba.pdf', "%PDF-1.4\nfile")])
-                ->call('upload')->assertHasNoErrors();
+                ->call('saveDocuments')->assertHasNoErrors();
             $this->assertSame($before, $record->fresh()->getAttributes());
             $link = Documentable::where('documentable_type', $record->getMorphClass())->where('documentable_id', $record->id)->firstOrFail();
             $url = route('documents.file', [$link->document_id, 'download']);
@@ -245,7 +245,7 @@ class DocumentIntegrationTest extends TestCase
         Livewire::test(DocumentManager::class, ['entity' => $lot, 'moduleKey' => 'lotes'])
             ->set('typeId', $type->id)
             ->set('files', [UploadedFile::fake()->createWithContent('plano.pdf', "%PDF-1.4\nfile")])
-            ->call('upload')->assertHasNoErrors();
+            ->call('saveDocuments')->assertHasNoErrors();
         $document = Document::firstOrFail();
         $this->actingAs($owner->user)->get(route('documents.file', [$document, 'download']))->assertForbidden();
         Livewire::test(DocumentManager::class, ['entity' => $lot, 'moduleKey' => 'lotes'])->assertForbidden();

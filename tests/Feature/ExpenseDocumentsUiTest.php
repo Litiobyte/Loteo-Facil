@@ -81,7 +81,7 @@ class ExpenseDocumentsUiTest extends TestCase
                 ->assertDontSee('Adjuntar archivos')
                 ->assertDontSee('Guardar documentos')
                 ->assertDontSee('Selecciona un tipo para cada archivo.')
-                ->assertDontSee('wire:click="upload"', false)
+                ->assertDontSee('wire:click="saveDocuments"', false)
                 ->assertDontSee('Reemplazar')
                 ->assertDontSee('Eliminar este documento del gasto')
                 ->assertDontSee('Los nuevos archivos se adjuntan')
@@ -201,10 +201,10 @@ class ExpenseDocumentsUiTest extends TestCase
         app(DocumentService::class)->upload($this->admin, $expense, $type, $this->pdf('primero.pdf'));
         Livewire::test(DocumentManager::class, ['entity' => $expense, 'moduleKey' => 'finanzas', 'embedded' => true])
             ->set('incomingFiles.browser-file-key', $this->pdf('segundo.pdf'))
-            ->call('upload')->assertHasErrors('fileTypes.0')
+            ->call('saveDocuments')->assertHasErrors('fileTypes.0')
             ->assertSee('Selecciona un tipo de documento para cada archivo.')
             ->set('fileTypes.0', $type->id)
-            ->call('upload')->assertHasNoErrors()
+            ->call('saveDocuments')->assertHasNoErrors()
             ->assertSee('primero.pdf')->assertSee('segundo.pdf');
         $this->assertDatabaseCount('documents', 2);
     }
@@ -216,7 +216,7 @@ class ExpenseDocumentsUiTest extends TestCase
             'entity' => $expense, 'moduleKey' => 'finanzas', 'embedded' => true, 'existingOnly' => true,
         ])->assertDontSee('Guardar documentos')
             ->set('files', [$this->pdf()])
-            ->call('upload')->assertForbidden();
+            ->call('saveDocuments')->assertForbidden();
         $this->assertDatabaseCount('documents', 0);
     }
 
@@ -394,11 +394,11 @@ class ExpenseDocumentsUiTest extends TestCase
         $contract = $this->type('Contrato');
         $component = Livewire::test(DocumentManager::class, ['entity' => $expense, 'moduleKey' => 'finanzas', 'embedded' => true])
             ->set('files', [$this->pdf('uno.pdf'), UploadedFile::fake()->image('dos.png')])
-            ->call('upload')->assertHasErrors(['fileTypes.0', 'fileTypes.1'])
+            ->call('saveDocuments')->assertHasErrors(['fileTypes.0', 'fileTypes.1'])
             ->set('fileTypes', [$invoice->id, $contract->id])
             ->call('previewPending', 0)->assertSee('Vista previa de uno.pdf')
             ->call('downloadPending', 0)->assertFileDownloaded('uno.pdf')
-            ->call('upload')->assertHasNoErrors()
+            ->call('saveDocuments')->assertHasNoErrors()
             ->assertSee('uno.pdf')->assertSee('dos.png');
 
         $this->assertDatabaseCount('documents', 2);
@@ -442,10 +442,10 @@ class ExpenseDocumentsUiTest extends TestCase
         $component = Livewire::test(DocumentManager::class, ['entity' => $expense, 'moduleKey' => 'finanzas', 'embedded' => true])
             ->set('files', [$this->pdf('primero.pdf'), $this->pdf('segundo.pdf')])
             ->set('fileTypes', [$type->id, $type->id])
-            ->call('upload')->assertHasErrors('file');
+            ->call('saveDocuments')->assertHasErrors('file');
         $this->assertArrayNotHasKey(0, $component->get('files'));
         $this->assertArrayHasKey(1, $component->get('files'));
-        $component->call('upload')->assertHasErrors('file');
+        $component->call('saveDocuments')->assertHasErrors('file');
         $this->assertDatabaseCount('documents', 1);
         $this->assertDatabaseHas('documents', ['original_name' => 'primero.pdf']);
     }
@@ -468,7 +468,7 @@ class ExpenseDocumentsUiTest extends TestCase
         $manager->set('incomingFiles', [$this->pdf('nativo.pdf')])
             ->assertSet('files', fn (array $files): bool => count($files) === 1)
             ->assertSet('incomingFiles', [])
-            ->set('fileTypes', [$type->id])->call('upload')->assertHasNoErrors();
+            ->set('fileTypes', [$type->id])->call('saveDocuments')->assertHasNoErrors();
         $document = Document::sole();
         $manager->call('beginReplacement', $document->id)->assertDispatched('open-modal')
             ->set('replacement', [$this->pdf('reemplazo-nativo.pdf')])

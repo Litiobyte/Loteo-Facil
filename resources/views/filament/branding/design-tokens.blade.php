@@ -3,6 +3,39 @@
     vía PanelsRenderHook::HEAD_END. Consumir con var(--lf-*) y fallback solo en
     estilos legacy. No añadir HEX nuevos aquí sin actualizar docs/design-system.md. --}}
 <style>
+    .document-files-table {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .document-files-table .fi-ta-table {
+        width: 100%;
+    }
+
+    .document-files-table .document-name-cell {
+        min-width: 10rem;
+        max-width: 0;
+    }
+
+    .document-files-table .document-name-cell .fi-ta-col,
+    .document-files-table .document-name-text {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .document-files-table .document-name-text .fi-ta-text-item,
+    .document-files-table .document-name-text.fi-ta-text-item {
+        display: block;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .document-files-table .fi-ta-cell:not(.document-name-cell) .fi-ta-text-item {
+        max-width: 9rem;
+        overflow-wrap: anywhere;
+    }
+
     .fi-wi-stats-overview-stat.lf-secondary-stat {
         padding: 1rem;
     }

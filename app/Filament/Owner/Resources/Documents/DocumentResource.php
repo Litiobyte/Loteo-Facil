@@ -3,15 +3,18 @@
 namespace App\Filament\Owner\Resources\Documents;
 
 use App\Domain\Documents\Services\DocumentAuthorizationService;
+use App\Filament\Concerns\HasDocumentCategoryNavigation;
 use App\Filament\Owner\Resources\Collections\MyCollectionsResource;
 use App\Filament\Owner\Resources\Documents\Pages\ManageDocuments;
 use App\Models\Collection;
 use App\Models\Document;
+use App\Models\DocumentCategory;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +22,8 @@ use UnitEnum;
 
 class DocumentResource extends Resource
 {
+    use HasDocumentCategoryNavigation;
+
     protected static ?string $model = Document::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
@@ -39,7 +44,7 @@ class DocumentResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return app(DocumentAuthorizationService::class)->visibleQuery(auth()->user())
-            ->with(['type', 'links.documentable']);
+            ->with(['category', 'type', 'links.documentable']);
     }
 
     public static function table(Table $table): Table
@@ -47,7 +52,10 @@ class DocumentResource extends Resource
         return $table->defaultSort('created_at', 'desc')->columns([
             TextColumn::make('original_name')->label('Nombre')->searchable(),
             TextColumn::make('type.name')->label('Tipo'),
+            TextColumn::make('category.name')->label('Categoría')->placeholder('Sin categoría'),
             TextColumn::make('document_date')->label('Fecha')->date('d/m/Y')->placeholder('-'),
+        ])->filters([
+            SelectFilter::make('document_category_id')->label('Categoría')->options(fn (): array => DocumentCategory::options()),
         ])->recordActions([
             Action::make('preview')->label('Vista previa')->url(fn (Document $record): string => route('documents.file', [$record, 'preview']))->openUrlInNewTab(),
             Action::make('download')->label('Descargar')->url(fn (Document $record): string => route('documents.file', [$record, 'download'])),

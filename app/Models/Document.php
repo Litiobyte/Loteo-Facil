@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 
 class Document extends Model
 {
@@ -23,6 +24,23 @@ class Document extends Model
     public function type(): BelongsTo
     {
         return $this->belongsTo(DocumentType::class, 'document_type_id');
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(DocumentCategory::class, 'document_category_id');
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $document): void {
+            if ($document->document_category_id !== null && ! DocumentCategory::query()
+                ->where('community_id', $document->community_id)->whereKey($document->document_category_id)->exists()) {
+                throw ValidationException::withMessages([
+                    'document_category_id' => 'La categoría no pertenece a esta comunidad.',
+                ]);
+            }
+        });
     }
 
     public function links(): HasMany
