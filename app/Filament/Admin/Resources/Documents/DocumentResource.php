@@ -86,7 +86,8 @@ class DocumentResource extends Resource
                 ->extraCellAttributes(['class' => 'document-name-cell'])
                 ->extraAttributes(['class' => 'document-name-text'])
                 ->tooltip(fn (Document $record): string => $record->original_name),
-            TextColumn::make('type.name')->label('Tipo')->sortable()->wrap(),
+            TextColumn::make('type.name')->label('Tipo')->sortable()->wrap()
+                ->extraCellAttributes(['class' => 'document-type-cell']),
             TextColumn::make('category.name')->label('Categoría')->placeholder('Sin categoría')->sortable()->wrap(),
             TextColumn::make('visibility')->label('Visibilidad')->badge(),
             TextColumn::make('document_date')->label('Fecha')->date('d/m/Y')->placeholder('-')->sortable(),

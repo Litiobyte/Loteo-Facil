@@ -301,6 +301,7 @@ class DocumentCenterTest extends TestCase
         $page->assertSee($longName)
             ->assertSee('document-files-table')
             ->assertSee('document-name-cell')
+            ->assertSee('document-type-cell')
             ->assertSee('document-name-text');
         $this->assertSame('100%', $table->getColumn('original_name')->getWidth());
         $this->assertSame($longName, $table->getColumn('original_name')->record($document)->getTooltip());

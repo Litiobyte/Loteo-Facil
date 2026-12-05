@@ -17,6 +17,10 @@
         max-width: 0;
     }
 
+    .document-files-table .document-type-cell {
+        min-width: 13rem;
+    }
+
     .document-files-table .document-name-cell .fi-ta-col,
     .document-files-table .document-name-text {
         min-width: 0;
@@ -32,7 +36,7 @@
     }
 
     .document-files-table .fi-ta-cell:not(.document-name-cell) .fi-ta-text-item {
-        max-width: 9rem;
+        max-width: 13rem;
         overflow-wrap: anywhere;
     }
 
