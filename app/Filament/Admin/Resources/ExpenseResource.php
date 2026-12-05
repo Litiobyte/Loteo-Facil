@@ -6,6 +6,7 @@ use App\Domain\Balances\Services\CashBalanceService;
 use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ChargeGenerationService;
+use App\Domain\Expenses\Services\ExpenseDistributionReversalService;
 use App\Domain\Expenses\Services\ExpenseFundingPaymentService;
 use App\Domain\Expenses\Services\RecurringExpenseService;
 use App\Domain\Imports\Services\FinancialExpenseImportService;
@@ -14,6 +15,7 @@ use App\Filament\Admin\Resources\ExpenseResource\Pages\EditExpense;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ViewExpense;
 use App\Filament\Forms\ChileanNumberInput;
+use App\Filament\Forms\ExpenseAttachments;
 use App\Filament\Forms\FinancialReceipt;
 use App\Models\Expense;
 use App\Support\AdminTableColumns;
@@ -36,7 +38,10 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
@@ -71,133 +76,176 @@ class ExpenseResource extends Resource
     {
         return $schema
             ->components([
-                Section::make()
-                    ->compact()
-                    ->divided()
+                Grid::make(1)
+                    ->columnSpanFull()
+                    ->disabled(fn (string $operation, ?Expense $record): bool => $operation === 'edit' && $record && ! static::canEdit($record))
+                    ->extraAttributes(['class' => 'expense-workspace'])
                     ->schema([
-                Section::make('Información General')
-                    ->contained(false)
-                    ->compact()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                    ->schema([
-                        TextInput::make('title')
-                            ->label('Título')
-                            ->required()
-                            ->maxLength(200),
-                        Select::make('expense_category_id')
-                            ->label('Categoría')
-                            ->relationship('category', 'name')
-                            ->searchable()
-                            ->preload()
-                            ->required()
-                            ->createOptionForm([
-                                TextInput::make('name')
-                                    ->label('Nombre')
-                                    ->required()
-                                    ->maxLength(100)
-                                    ->unique(table: 'expense_categories', column: 'name'),
-                                Textarea::make('description')
-                                    ->label('Descripción')
-                                    ->rows(3)
-                                    ->maxLength(500),
-                                Toggle::make('is_active')
-                                    ->label('Activa')
-                                    ->default(true)
-                                    ->required(),
+                        Section::make()
+                            ->compact()
+                            ->divided()
+                            ->extraAttributes(['class' => 'expense-sheet'])
+                            ->schema([
+                                Section::make('Información general')
+                                    ->description('Identifica el gasto y su proveedor.')
+                                    ->contained(false)
+                                    ->compact()
+                                    ->columns(['default' => 1, 'md' => 2])
+                                    ->schema([
+                                        TextInput::make('title')
+                                            ->label('Título')
+                                            ->required()
+                                            ->maxLength(200)
+                                            ->columnSpanFull()
+                                            ->placeholder('Ej. Mantención de caminos'),
+                                        Select::make('expense_category_id')
+                                            ->disabled(fn (?Expense $record): bool => $record?->status === ExpenseStatus::Distributed)
+                                            ->label('Categoría')
+                                            ->relationship('category', 'name')
+                                            ->searchable()
+                                            ->preload()
+                                            ->required()
+                                            ->createOptionForm([
+                                                TextInput::make('name')
+                                                    ->label('Nombre')
+                                                    ->required()
+                                                    ->maxLength(100)
+                                                    ->unique(table: 'expense_categories', column: 'name'),
+                                                Textarea::make('description')
+                                                    ->label('Descripción')
+                                                    ->rows(3)
+                                                    ->maxLength(500),
+                                                Toggle::make('is_active')
+                                                    ->label('Activa')
+                                                    ->default(true)
+                                                    ->required(),
+                                            ]),
+                                        Select::make('supplier_id')
+                                            ->disabled(fn (?Expense $record): bool => $record?->status === ExpenseStatus::Distributed)
+                                            ->label('Proveedor')
+                                            ->relationship('supplier', 'name')
+                                            ->searchable()
+                                            ->preload()
+                                            ->nullable()
+                                            ->createOptionForm(SupplierResource::fields(ignoreRecord: false)),
+                                    ]),
+                                Section::make('Configuración del gasto')
+                                    ->disabled(fn (?Expense $record): bool => $record?->status === ExpenseStatus::Distributed)
+                                    ->description('Importe, fechas y criterio de distribución.')
+                                    ->contained(false)
+                                    ->compact()
+                                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                    ->schema([
+                                        ChileanNumberInput::make('amount')
+                                            ->validatedWhenNotDehydrated(false)
+                                            ->label('Monto')
+                                            ->required()
+                                            ->prefix('$')
+                                            ->minValue(1)
+                                            ->rule('gt:0'),
+                                        DatePicker::make('expense_date')
+                                            ->validatedWhenNotDehydrated(false)
+                                            ->label('Fecha de gasto')
+                                            ->required()
+                                            ->native(false)
+                                            ->displayFormat('d/m/Y')
+                                            ->maxDate(now())
+                                            ->live(),
+                                        DatePicker::make('due_date')
+                                            ->validatedWhenNotDehydrated(false)
+                                            ->label('Fecha de vencimiento')
+                                            ->native(false)
+                                            ->displayFormat('d/m/Y')
+                                            ->afterOrEqual('expense_date'),
+                                        Select::make('distribution_type')
+                                            ->validatedWhenNotDehydrated(false)
+                                            ->label('Tipo de distribución')
+                                            ->required()
+                                            ->native(false)
+                                            ->options(fn (): array => ExpenseDistributionType::availableOptions())
+                                            ->live()
+                                            ->columnSpan(['default' => 1, 'xl' => 2]),
+                                        Toggle::make('is_recurring')
+                                            ->label('Gasto mensual (fijo)')
+                                            ->default(false)
+                                            ->live()
+                                            ->disabledOn('edit'),
+                                        DatePicker::make('recurrence_end_date')
+                                            ->validatedWhenNotDehydrated(false)
+                                            ->label('Fin de recurrencia')
+                                            ->visible(fn (callable $get): bool => (bool) $get('is_recurring'))
+                                            ->disabled(fn (string $operation, callable $get): bool => $operation === 'edit' || ! $get('is_recurring'))
+                                            ->required(fn (callable $get): bool => (bool) $get('is_recurring'))
+                                            ->after('expense_date')
+                                            ->maxDate(fn (callable $get): ?Carbon => $get('expense_date') ? Carbon::parse($get('expense_date'))->addMonthsNoOverflow(12)->subDay() : null)
+                                            ->helperText('Hasta 12 instancias, incluida la primera.'),
+                                    ]),
+                                Section::make('Información adicional')
+                                    ->description('Opcional. Información para la administración.')
+                                    ->contained(false)
+                                    ->compact()
+                                    ->columns(['default' => 1, 'md' => 2])
+                                    ->schema([
+                                        Textarea::make('description')
+                                            ->label('Descripción')
+                                            ->rows(2)
+                                            ->disabled(fn (?Expense $record): bool => $record?->status === ExpenseStatus::Distributed)
+                                            ->maxLength(500),
+                                        Textarea::make('notes')
+                                            ->label('Notas')
+                                            ->rows(2),
+                                    ]),
+                                Section::make('Documentos y comprobantes')
+                                    ->description(fn (string $operation): ?string => $operation === 'view' ? null : 'Opcional. PDF, JPG, PNG o WEBP · Máximo 10 MB por archivo. Selecciona un tipo para cada archivo.')
+                                    ->contained(false)
+                                    ->compact()
+                                    ->schema(fn (string $operation, ?Expense $record): array => $operation === 'create'
+                                        ? [
+                                            ...ExpenseAttachments::fields(),
+                                            ...array_map(fn ($field) => $field->getName() === 'receipt_preview'
+                                                ? $field
+                                                : $field->hidden()->dehydratedWhenHidden(), FinancialReceipt::fields()),
+                                        ]
+                                        : [
+                                            ...($operation === 'edit' && static::canEdit($record) ? ExpenseAttachments::fields() : []),
+                                            View::make('filament.admin.expenses.documents-manager')
+                                                ->viewData(fn ($livewire): array => [
+                                                    'expense' => $record,
+                                                    'readOnly' => $operation === 'view',
+                                                    'existingOnly' => static::canEdit($record),
+                                                    'documentRevision' => $livewire->documentRevision ?? 0,
+                                                ]),
+                                        ]),
+                                Section::make('Estado')
+                                    ->visibleOn('edit')
+                                    ->contained(false)
+                                    ->compact()
+                                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                    ->schema([
+                                        Placeholder::make('status')
+                                            ->label('Estado')
+                                            ->content(fn (?Expense $record): string => match ($record?->status) {
+                                                ExpenseStatus::Registered => 'Registrado',
+                                                ExpenseStatus::Distributed => 'Distribuido',
+                                                ExpenseStatus::Paid => 'Pagado',
+                                                ExpenseStatus::Cancelled => 'Cancelado',
+                                                default => '—',
+                                            })
+                                            ->dehydrated(false),
+                                        Placeholder::make('funded_amount')
+                                            ->label('Pagado desde caja')
+                                            ->content(fn (?Expense $record): string => '$'.number_format((float) $record?->funded_amount, 0, ',', '.'))
+                                            ->dehydrated(false),
+                                    ]),
                             ]),
-                        Select::make('supplier_id')
-                            ->label('Proveedor')
-                            ->relationship('supplier', 'name')
-                            ->searchable()
-                            ->preload()
-                            ->nullable()
-                            ->createOptionForm(SupplierResource::fields(ignoreRecord: false)),
-                        ChileanNumberInput::make('amount')
-                            ->label('Monto')
-                            ->required()
-                            ->prefix('$')
-                            ->minValue(1)
-                            ->rule('gt:0'),
-                        DatePicker::make('expense_date')
-                            ->label('Fecha de gasto')
-                            ->required()
-                            ->native(false)
-                            ->displayFormat('d/m/Y')
-                            ->maxDate(now())
-                            ->live(),
-                        Toggle::make('is_recurring')
-                            ->label('Gasto mensual (fijo)')
-                            ->default(false)
-                            ->live()
-                            ->disabledOn('edit'),
-                        DatePicker::make('recurrence_end_date')
-                            ->label('Fin de recurrencia')
-                            ->visible(fn (callable $get): bool => (bool) $get('is_recurring'))
-                            ->disabled(fn (string $operation, callable $get): bool => $operation === 'edit' || ! $get('is_recurring'))
-                            ->required(fn (callable $get): bool => (bool) $get('is_recurring'))
-                            ->after('expense_date')
-                            ->maxDate(fn (callable $get): ?Carbon => $get('expense_date') ? Carbon::parse($get('expense_date'))->addMonthsNoOverflow(12)->subDay() : null)
-                            ->helperText('Hasta 12 instancias, incluida la primera.'),
-                        DatePicker::make('due_date')
-                            ->label('Fecha de vencimiento')
-                            ->native(false)
-                            ->displayFormat('d/m/Y')
-                            ->afterOrEqual('expense_date'),
-                    ]),
-                Section::make('Distribución')
-                    ->contained(false)
-                    ->compact()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                    ->schema([
-                        Select::make('distribution_type')
-                            ->label('Tipo de distribución')
-                            ->required()
-                            ->native(false)
-                            ->options(fn (): array => ExpenseDistributionType::availableOptions())
-                            ->helperText('Define cómo se distribuirá el gasto en Fase 3.'),
-                    ]),
-                Section::make('Detalles')
-                    ->contained(false)
-                    ->compact()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                    ->schema([
-                        Textarea::make('description')
-                            ->label('Descripción')
-                            ->rows(3)
-                            ->maxLength(500),
-                        Textarea::make('notes')
-                            ->label('Notas')
-                            ->rows(2)
-                            ->columnSpanFull(),
-                    ]),
-                Section::make('Comprobante (opcional)')
-                    ->visibleOn('create')
-                    ->contained(false)
-                    ->compact()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                    ->schema(FinancialReceipt::fields()),
-                Section::make('Estado')
-                    ->visibleOn('edit')
-                    ->contained(false)
-                    ->compact()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                    ->schema([
-                        Select::make('status')
-                            ->label('Estado')
-                            ->native(false)
-                            ->options([
-                                ExpenseStatus::Registered->value => 'Registrado',
-                                ExpenseStatus::Distributed->value => 'Distribuido',
-                                ExpenseStatus::Paid->value => 'Pagado',
-                                ExpenseStatus::Cancelled->value => 'Cancelado',
-                            ])
-                            ->disabled(fn (?Expense $record): bool => ! $record || in_array($record->status, [ExpenseStatus::Paid, ExpenseStatus::Cancelled], true)),
-                        ChileanNumberInput::make('funded_amount')
-                            ->label('Pagado desde caja')
-                            ->prefix('$')
-                            ->disabled()
-                            ->dehydrated(false),
-                    ]),
+                        View::make('filament.admin.expenses.registration-guide')
+                            ->viewData(fn (Get $get, string $operation, ?Expense $record): array => [
+                                'distribution' => $get('distribution_type'),
+                                'distributionOptions' => ExpenseDistributionType::availableOptions(),
+                                'isRecurring' => (bool) $get('is_recurring'),
+                                'operation' => $operation,
+                                'attachmentsSavedWithExpense' => $record && static::canEdit($record),
+                            ]),
                     ]),
             ]);
     }
@@ -210,15 +258,18 @@ class ExpenseResource extends Resource
             ->columns(AdminTableColumns::contentSized([
                 TextColumn::make('is_recurring')
                     ->label('Mensual')
+                    ->toggleable()
                     ->badge()
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Mensual' : 'Único')
                     ->color('gray'),
                 TextColumn::make('title')
                     ->label('Título')
+                    ->toggleable()
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('category.name')
                     ->label('Categoría')
+                    ->toggleable()
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('supplier.name')
@@ -229,6 +280,7 @@ class ExpenseResource extends Resource
                     ->toggleable(),
                 TextColumn::make('amount')
                     ->label('Monto')
+                    ->toggleable()
                     ->money('CLP', locale: 'es_CL')
                     ->sortable()
                     ->summarize(
@@ -237,14 +289,17 @@ class ExpenseResource extends Resource
                     ),
                 TextColumn::make('expense_date')
                     ->label('Fecha gasto')
+                    ->toggleable()
                     ->date('d/m/Y')
                     ->sortable(),
                 TextColumn::make('due_date')
                     ->label('Vencimiento')
+                    ->toggleable()
                     ->date('d/m/Y')
                     ->sortable(),
                 TextColumn::make('distribution_type')
                     ->label('Distribución')
+                    ->toggleable()
                     ->badge()
                     ->formatStateUsing(fn (ExpenseDistributionType|string|null $state): string => match ($state instanceof ExpenseDistributionType ? $state : ExpenseDistributionType::from((string) $state)) {
                         ExpenseDistributionType::EqualByPartner => 'Partes iguales',
@@ -261,6 +316,7 @@ class ExpenseResource extends Resource
                     }),
                 TextColumn::make('status')
                     ->label('Estado')
+                    ->toggleable()
                     ->badge()
                     ->formatStateUsing(fn (ExpenseStatus|string|null $state): string => match ($state instanceof ExpenseStatus ? $state : ExpenseStatus::from((string) $state)) {
                         ExpenseStatus::Registered => 'Registrado',
@@ -281,10 +337,12 @@ class ExpenseResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('funded_amount')
                     ->label('Pagado desde caja')
+                    ->toggleable()
                     ->money('CLP', locale: 'es_CL')
                     ->sortable(),
                 TextColumn::make('pending_funding')
                     ->label('Saldo por pagar')
+                    ->toggleable()
                     ->state(fn (Expense $record): float => max(0, round((float) $record->amount - (float) $record->funded_amount, 2)))
                     ->money('CLP', locale: 'es_CL')
                     ->sortable(),
@@ -541,46 +599,46 @@ class ExpenseResource extends Resource
                                 ->compact()
                                 ->divided()
                                 ->schema([
-                            Section::make('Datos del egreso')
-                                ->contained(false)
-                                ->compact()
-                                ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                                ->schema([
-                            ChileanNumberInput::make('amount')
-                                ->label('Monto a pagar desde caja')
-                                ->required()
-                                ->minValue(0.01)
-                                ->prefix('$'),
-                            Placeholder::make('cash_projection_alert')
-                                ->label('Validación de caja')
-                                ->content(function (callable $get): string {
-                                    $amount = round((float) ($get('amount') ?? 0), 2);
-                                    $projectedCash = app(CashBalanceService::class)->getProjectedCashAfterFunding($amount);
+                                    Section::make('Datos del egreso')
+                                        ->contained(false)
+                                        ->compact()
+                                        ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                        ->schema([
+                                            ChileanNumberInput::make('amount')
+                                                ->label('Monto a pagar desde caja')
+                                                ->required()
+                                                ->minValue(0.01)
+                                                ->prefix('$'),
+                                            Placeholder::make('cash_projection_alert')
+                                                ->label('Validación de caja')
+                                                ->content(function (callable $get): string {
+                                                    $amount = round((float) ($get('amount') ?? 0), 2);
+                                                    $projectedCash = app(CashBalanceService::class)->getProjectedCashAfterFunding($amount);
 
-                                    if ($amount <= 0) {
-                                        return 'Ingrese un monto para ver la proyección de caja.';
-                                    }
+                                                    if ($amount <= 0) {
+                                                        return 'Ingrese un monto para ver la proyección de caja.';
+                                                    }
 
-                                    if ($projectedCash < 0) {
-                                        return 'ALERTA: La caja proyectada quedará negativa en $'.number_format(abs($projectedCash), 0, ',', '.').'.';
-                                    }
+                                                    if ($projectedCash < 0) {
+                                                        return 'ALERTA: La caja proyectada quedará negativa en $'.number_format(abs($projectedCash), 0, ',', '.').'.';
+                                                    }
 
-                                    return 'Caja proyectada después del pago: $'.number_format($projectedCash, 0, ',', '.').'.';
-                                }),
-                            Checkbox::make('confirm_negative_cash')
-                                ->label('Estoy seguro de continuar aunque la caja quede negativa')
-                                ->inline(false)
-                                ->accepted(fn (callable $get): bool => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0)
-                                ->visible(fn (callable $get): bool => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0)
-                                ->validationMessages([
-                                    'accepted' => 'Debe confirmar explícitamente para registrar un pago que deja caja negativa.',
-                                ]),
-                                ]),
-                            Section::make('Comprobante (opcional)')
-                                ->contained(false)
-                                ->compact()
-                                ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                                ->schema(FinancialReceipt::fields()),
+                                                    return 'Caja proyectada después del pago: $'.number_format($projectedCash, 0, ',', '.').'.';
+                                                }),
+                                            Checkbox::make('confirm_negative_cash')
+                                                ->label('Estoy seguro de continuar aunque la caja quede negativa')
+                                                ->inline(false)
+                                                ->accepted(fn (callable $get): bool => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0)
+                                                ->visible(fn (callable $get): bool => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0)
+                                                ->validationMessages([
+                                                    'accepted' => 'Debe confirmar explícitamente para registrar un pago que deja caja negativa.',
+                                                ]),
+                                        ]),
+                                    Section::make('Comprobante (opcional)')
+                                        ->contained(false)
+                                        ->compact()
+                                        ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                        ->schema(FinancialReceipt::fields()),
                                 ]),
                         ])
                         ->action(function (Expense $record, array $data): void {
@@ -627,8 +685,15 @@ class ExpenseResource extends Resource
                                     ->send();
                             }
                         }),
+                    static::reverseDistributionAction(),
+                    Action::make('manage_distributed_expense')
+                        ->label('Gestionar gasto')
+                        ->icon('heroicon-o-cog-6-tooth')
+                        ->authorize(fn (Expense $record): bool => static::canView($record))
+                        ->visible(fn (Expense $record): bool => $record->status === ExpenseStatus::Distributed)
+                        ->url(fn (Expense $record): string => static::getUrl('edit', ['record' => $record])),
                     EditAction::make()
-                        ->visible(fn (Expense $record): bool => $record->status === ExpenseStatus::Registered),
+                        ->visible(fn (Expense $record): bool => static::canEdit($record)),
                     Action::make('cancel_expense')
                         ->label('Cancelar gasto')
                         ->icon('heroicon-o-x-circle')
@@ -770,6 +835,29 @@ class ExpenseResource extends Resource
             ]);
     }
 
+    public static function reverseDistributionAction(): Action
+    {
+        return Action::make('reverse_distribution')
+            ->label('Revocar distribución')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('danger')
+            ->authorize(fn (Expense $record): bool => static::canAccess() && $record->fresh()?->status === ExpenseStatus::Distributed)
+            ->visible(fn (Expense $record): bool => static::canAccess() && $record->status === ExpenseStatus::Distributed)
+            ->requiresConfirmation()
+            ->modalHeading('Revertir distribución del gasto')
+            ->modalDescription('Se eliminarán todos los cobros de este gasto y volverá a Registrado para corregirlo o eliminarlo. No se permite si tiene pagos, egresos de caja, consolidaciones o pertenece a un período cerrado.')
+            ->modalSubmitActionLabel('Revocar distribución')
+            ->action(function (Expense $record): void {
+                abort_unless(static::canAccess(), 403);
+                try {
+                    app(ExpenseDistributionReversalService::class)->reverseDistribution($record, auth()->id());
+                    Notification::make()->title('Distribución revertida')->body('El gasto está registrado y puede corregirse o eliminarse.')->success()->send();
+                } catch (\DomainException $exception) {
+                    Notification::make()->title('No se pudo revertir la distribución')->body($exception->getMessage())->danger()->send();
+                }
+            });
+    }
+
     protected static function processRegisteredExpenses(EloquentCollection $records, callable $process, string $resultLabel): void
     {
         $processed = 0;
@@ -904,12 +992,14 @@ class ExpenseResource extends Resource
     {
         return static::canAccess()
             && $record instanceof Expense
-            && $record->status === ExpenseStatus::Registered;
+            && in_array($record->status, [ExpenseStatus::Registered, ExpenseStatus::Distributed], true);
     }
 
     public static function canDelete(Model $record): bool
     {
-        return static::canEdit($record);
+        return static::canAccess()
+            && $record instanceof Expense
+            && $record->status === ExpenseStatus::Registered;
     }
 
     public static function getPages(): array

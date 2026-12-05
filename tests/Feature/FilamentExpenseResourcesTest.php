@@ -17,6 +17,7 @@ use App\Filament\Admin\Resources\PartnerChargeResource;
 use App\Filament\Admin\Resources\SupplierResource;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\HistoricalExternalIdentity;
 use App\Models\PartnerCharge;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -31,6 +32,80 @@ use Tests\TestCase;
 class FilamentExpenseResourcesTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_admin_can_reverse_distribution_and_then_delete_the_expense(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $charge = PartnerCharge::factory()->create();
+        $expense = $charge->expense;
+
+        Livewire::test(ListExpenses::class)
+            ->assertTableActionVisible('reverse_distribution', $expense)
+            ->callTableAction('reverse_distribution', $expense)
+            ->assertNotified('Distribución revertida')
+            ->assertTableActionHidden('reverse_distribution', $expense->fresh())
+            ->callTableAction('delete', $expense);
+
+        $this->assertModelMissing($charge);
+        $this->assertModelMissing($expense);
+    }
+
+    public function test_reversal_action_reports_payment_block_without_deleting_charges(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $charge = PartnerCharge::factory()->create(['paid_amount' => 1]);
+
+        Livewire::test(ListExpenses::class)
+            ->callTableAction('reverse_distribution', $charge->expense)
+            ->assertNotified('No se pudo revertir la distribución');
+
+        $this->assertModelExists($charge);
+        $this->assertSame(ExpenseStatus::Distributed, $charge->expense->fresh()->status);
+    }
+
+    public function test_owner_cannot_access_expense_reversal_actions(): void
+    {
+        Role::findOrCreate('propietario', 'web');
+        $owner = User::factory()->create();
+        $owner->assignRole('propietario');
+        $this->actingAs($owner);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $charge = PartnerCharge::factory()->create();
+
+        Livewire::test(ListExpenses::class)->assertForbidden();
+
+        $this->assertModelExists($charge);
+        $this->assertSame(ExpenseStatus::Distributed, $charge->expense->fresh()->status);
+    }
+
+    public function test_admin_cannot_reverse_a_historical_distribution(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $charge = PartnerCharge::factory()->create();
+        HistoricalExternalIdentity::query()->create([
+            'community_scope' => 'default', 'source' => 'test', 'movement_type' => 'expense_charge',
+            'external_id' => 'historical', 'identifiable_type' => $charge->getMorphClass(), 'identifiable_id' => $charge->id,
+        ]);
+
+        Livewire::test(ListExpenses::class)
+            ->callTableAction('reverse_distribution', $charge->expense)
+            ->assertNotified('No se pudo revertir la distribución');
+
+        $this->assertModelExists($charge);
+        $this->assertSame(ExpenseStatus::Distributed, $charge->expense->fresh()->status);
+    }
 
     public function test_recurring_form_creates_series_and_future_actions_delegate(): void
     {
@@ -109,7 +184,7 @@ class FilamentExpenseResourcesTest extends TestCase
         $this->assertFalse(ExpenseResource::canAccess());
     }
 
-    public function test_only_registered_expenses_can_be_edited_or_deleted_from_resource(): void
+    public function test_registered_and_distributed_expenses_can_be_edited_but_only_registered_can_be_deleted(): void
     {
         Role::findOrCreate('admin', 'web');
 
@@ -125,7 +200,7 @@ class FilamentExpenseResourcesTest extends TestCase
         $this->assertTrue(ExpenseResource::canEdit($registeredExpense));
         $this->assertTrue(ExpenseResource::canDelete($registeredExpense));
 
-        $this->assertFalse(ExpenseResource::canEdit($distributedExpense));
+        $this->assertTrue(ExpenseResource::canEdit($distributedExpense));
         $this->assertFalse(ExpenseResource::canDelete($distributedExpense));
 
         $this->assertFalse(ExpenseResource::canEdit($cancelledExpense));

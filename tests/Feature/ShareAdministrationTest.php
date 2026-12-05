@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Expenses\Enums\ExpenseDistributionType;
+use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ChargeGenerationService;
 use App\Domain\Owners\Services\CommunitySettingsService;
 use App\Domain\Owners\Services\ShareHoldingService;
@@ -186,13 +187,82 @@ class ShareAdministrationTest extends TestCase
         $this->assertSame('lots', CommunitySetting::current()->mode);
     }
 
-    public function test_equal_distribution_includes_registered_owners_without_holdings_or_lots_and_rounds_deterministically(): void
+    public function test_equal_distribution_counts_only_owners_with_positive_active_holdings_once_and_rounds_deterministically(): void
     {
-        Propietario::factory()->count(3)->create();
+        $owners = Propietario::factory()->count(3)->create();
+        foreach ($owners as $index => $owner) {
+            $this->acquire($owner, (string) ($index + 1), 'owner-'.$index);
+        }
+        $this->acquire($owners[0], '10', 'extra-active');
+        $inactive = $this->acquire($owners[0], '5', 'extra-inactive');
+        app(ShareHoldingService::class)->adjust($inactive, '5', 'inactive', 'disable-extra', 'Suspensión', $this->admin);
+        $inactiveOnly = $this->acquire(Propietario::factory()->create(), '10', 'inactive-only');
+        app(ShareHoldingService::class)->adjust($inactiveOnly, '10', 'inactive', 'disable-owner', 'Suspensión', $this->admin);
+        $zero = $this->acquire(Propietario::factory()->create(), '1', 'zero');
+        app(ShareHoldingService::class)->adjust($zero, '0', 'active', 'zero-owner', 'Sin saldo', $this->admin);
+        Propietario::factory()->create();
+
         $expense = Expense::factory()->create(['amount' => '100', 'distribution_type' => ExpenseDistributionType::EqualByPartner]);
         $charges = app(ChargeGenerationService::class)->generateChargesFromExpense($expense);
+        $this->assertSame($owners->modelKeys(), $charges->pluck('propietario_id')->all());
         $this->assertSame(['33.34', '33.33', '33.33'], $charges->pluck('amount')->all());
         $this->assertSame('3', $charges[0]->distribution_snapshot['total_base']);
+        $this->assertSame('1', $charges[0]->distribution_snapshot['base']);
+        $this->assertCount(2, $charges[0]->distribution_snapshot['holdings']);
+        $this->assertDatabaseCount('partner_charges', 3);
+    }
+
+    public function test_equal_distribution_without_eligible_share_owners_is_rejected_without_creating_charges(): void
+    {
+        Propietario::factory()->create();
+        $holding = $this->acquire(Propietario::factory()->create(), '10');
+        app(ShareHoldingService::class)->adjust($holding, '10', 'inactive', 'disable', 'Suspensión', $this->admin);
+        $expense = Expense::factory()->create(['distribution_type' => ExpenseDistributionType::EqualByPartner]);
+
+        try {
+            app(ChargeGenerationService::class)->generateChargesFromExpense($expense);
+            $this->fail('Debe rechazar la distribución sin socios con acciones activas.');
+        } catch (DomainException $exception) {
+            $this->assertSame('No hay propietarios elegibles para distribuir el gasto.', $exception->getMessage());
+            $this->assertDatabaseCount('partner_charges', 0);
+            $this->assertSame(ExpenseStatus::Registered, $expense->fresh()->status);
+            $this->assertNull($expense->fresh()->distributed_at);
+        }
+    }
+
+    public function test_equal_distribution_in_mixed_mode_includes_active_lots_and_shares_without_duplicate_owners(): void
+    {
+        $this->configure('mixed');
+        $both = Propietario::factory()->create();
+        $sharesOnly = Propietario::factory()->create();
+        $lotOnly = Propietario::factory()->create();
+        $this->acquire($both, '1', 'both');
+        $this->acquire($sharesOnly, '10', 'shares');
+        foreach ([$both, $lotOnly] as $owner) {
+            $owner->lotes()->attach(Lote::factory()->create(), ['status' => 'active', 'assigned_at' => today()]);
+        }
+        Propietario::factory()->create();
+        $expense = Expense::factory()->create(['amount' => '90', 'distribution_type' => ExpenseDistributionType::EqualByPartner]);
+
+        $charges = app(ChargeGenerationService::class)->generateChargesFromExpense($expense);
+
+        $this->assertSame([$both->id, $sharesOnly->id, $lotOnly->id], $charges->pluck('propietario_id')->all());
+        $this->assertSame(['30.00', '30.00', '30.00'], $charges->pluck('amount')->all());
+    }
+
+    public function test_equal_distribution_preserves_charges_and_snapshots_after_holdings_become_inactive(): void
+    {
+        $holding = $this->acquire(Propietario::factory()->create(), '10');
+        $expense = Expense::factory()->create(['amount' => '100', 'distribution_type' => ExpenseDistributionType::EqualByPartner]);
+        $charge = app(ChargeGenerationService::class)->generateChargesFromExpense($expense)->sole();
+        $snapshot = $charge->distribution_snapshot;
+
+        app(ShareHoldingService::class)->adjust($holding, '10', 'inactive', 'disable', 'Suspensión', $this->admin);
+
+        $this->assertSame('100.00', $charge->fresh()->amount);
+        $this->assertSame($snapshot, $charge->fresh()->distribution_snapshot);
+        $this->expectException(DomainException::class);
+        app(ChargeGenerationService::class)->generateChargesFromExpense($expense);
     }
 
     public function test_tiny_distribution_never_creates_negative_or_zero_charges(): void

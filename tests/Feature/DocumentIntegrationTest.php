@@ -7,6 +7,7 @@ use App\Domain\Owners\Services\CommunitySettingsService;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ViewCollection;
 use App\Filament\Admin\Resources\CommunitySettingResource\Pages\EditCommunitySettings;
 use App\Filament\Admin\Resources\ExpenseFundingPayments\Pages\ViewExpenseFundingPayment;
+use App\Filament\Admin\Resources\ExpenseResource\Pages\EditExpense;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ViewExpense;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
 use App\Filament\Admin\Widgets\ParticipationHoldingsTable;
@@ -122,6 +123,43 @@ class DocumentIntegrationTest extends TestCase
             $this->actingAs($unrelated->user)->get($url)->assertForbidden();
             $this->actingAs($admin);
         }
+    }
+
+    public function test_expense_view_lists_documents_and_edit_provides_document_management(): void
+    {
+        $admin = User::factory()->create()->assignRole('admin');
+        $expense = Expense::factory()->create();
+        $type = DocumentType::create(['name' => 'Factura']);
+        $type->modules()->create(['module_key' => 'finanzas']);
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        Livewire::test(ViewExpense::class, ['record' => $expense->id])
+            ->assertOk()
+            ->assertSee('Todavía no hay documentos adjuntos.')
+            ->assertDontSee('Adjuntar archivos');
+
+        $document = app(DocumentService::class)->upload(
+            $admin, $expense, $type, UploadedFile::fake()->createWithContent('factura.pdf', "%PDF-1.4\nfile"),
+        );
+
+        Livewire::test(ViewExpense::class, ['record' => $expense->id])
+            ->assertOk()
+            ->assertSee('factura.pdf')
+            ->assertSee('data-embedded-documents', false)
+            ->assertSee('expense-document-row')
+            ->assertSee(route('documents.file', [$document, 'download']), false)
+            ->assertDontSee('Adjuntar archivos')
+            ->assertDontSee('Archivo de reemplazo')
+            ->assertDontSee('wire:click="remove(', false);
+
+        Livewire::test(EditExpense::class, ['record' => $expense->id])
+            ->assertOk()
+            ->assertSeeLivewire(DocumentManager::class)
+            ->assertSee('factura.pdf')
+            ->assertSee('Adjuntar archivos')
+            ->assertSee('Archivo de reemplazo')
+            ->assertSee('Eliminar');
     }
 
     public function test_collection_receipt_is_accessible_only_to_related_owner_and_administration(): void

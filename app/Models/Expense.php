@@ -162,11 +162,11 @@ class Expense extends Model
 
             if ($original->status === ExpenseStatus::Distributed) {
                 $dirty = array_keys($expense->getDirty());
-                $allowedForFunding = ['funded_amount', 'status', 'paid_at', 'updated_at'];
+                $allowedForFunding = ['funded_amount', 'status', 'paid_at', 'updated_at', 'title', 'notes'];
                 $blockedAttributes = array_diff($dirty, $allowedForFunding);
 
                 if ($blockedAttributes !== []) {
-                    throw new DomainException('No se puede editar un gasto distribuido fuera de campos de pago.');
+                    throw new DomainException('Solo se pueden editar el título, las notas y los campos de pago de un gasto distribuido.');
                 }
 
                 if ($expense->isDirty('status') && ! in_array($expense->status, [ExpenseStatus::Distributed, ExpenseStatus::Paid, ExpenseStatus::Cancelled], true)) {

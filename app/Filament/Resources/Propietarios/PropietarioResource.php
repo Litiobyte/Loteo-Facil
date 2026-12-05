@@ -126,7 +126,7 @@ class PropietarioResource extends Resource
                     ->options(static::maritalStatusOptions())
                     ->required(),
                 TextInput::make('email')
-                    ->label('Email')
+                    ->label('Correo electrónico')
                     ->email()
                     ->required()
                     ->maxLength(255)
@@ -178,7 +178,7 @@ class PropietarioResource extends Resource
                     ->sortable()
                     ->searchable(),
                 TextColumn::make('email')
-                    ->label('Email')
+                    ->label('Correo electrónico')
                     ->sortable()
                     ->searchable(),
                 TextColumn::make('lotes_asignados_count')

@@ -72,6 +72,7 @@ Wizard Filament (grupo **Importaciones**, visible solo `super_admin`) → previs
 9. **Sin rollback destructivo**: los errores posteriores se corrigen con ajustes auditados compatibles con el dominio.
 10. **Conciliación**: comparación saldo esperado vs. calculado con desglose (cobrado, aplicado, recaudaciones pendientes de aplicación, crédito disponible, diferencia); clasificación de la diferencia propuesta por el administrador y confirmada manualmente, con registro de autorizante. Nunca corrección automática.
 11. **Registro de identidad externa**: tabla compartida polimórfica `historical_external_identities`, con índice único no nullable sobre `(community_scope, source, movement_type, external_id)`. El alcance explícito permite distinguir comunidades aunque la instalación actual sea única. El vínculo polimórfico no tiene FK: el importador deberá crear identidad y movimiento en la misma transacción, comprobar su existencia y no eliminarlos destructivamente. La detección de contenido distinto, normalización y reintentos quedan pendientes para el motor financiero. El `down()` de la migración rechaza el rollback para no borrar identidades.
+    - Protección adicional (2026-12-05): la reversión de distribución ordinaria rechaza gastos y cobros con identidad histórica, conservando identidades y evidencia en `notes`. Regresión: `ExpenseDistributionReversalTest::test_historical_identities_and_evidence_are_preserved`.
 
 ## Plan de implementación
 

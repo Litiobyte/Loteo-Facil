@@ -58,6 +58,7 @@ class AdminCollectionsWidgetsTest extends TestCase
         Expense::factory()->distributed()->create([
             'amount' => 1000000,
             'funded_amount' => 1000000,
+            'expense_date' => now()->subDays(10)->toDateString(),
             'due_date' => now()->subDays(3)->toDateString(),
         ]);
 
@@ -131,6 +132,7 @@ class AdminCollectionsWidgetsTest extends TestCase
         Expense::factory()->distributed()->create([
             'amount' => 1000000,
             'funded_amount' => 1000000,
+            'expense_date' => now()->subDays(10)->toDateString(),
             'due_date' => now()->subDays(3)->toDateString(),
         ]);
 
