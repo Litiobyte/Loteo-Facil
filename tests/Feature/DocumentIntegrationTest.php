@@ -136,8 +136,8 @@ class DocumentIntegrationTest extends TestCase
 
         Livewire::test(ViewExpense::class, ['record' => $expense->id])
             ->assertOk()
-            ->assertSee('No hay documentos disponibles.')
-            ->assertDontSee('Subir documentos');
+            ->assertSee('Todavía no hay documentos adjuntos.')
+            ->assertDontSee('Adjuntar archivos');
 
         $document = app(DocumentService::class)->upload(
             $admin, $expense, $type, UploadedFile::fake()->createWithContent('factura.pdf', "%PDF-1.4\nfile"),
@@ -146,9 +146,10 @@ class DocumentIntegrationTest extends TestCase
         Livewire::test(ViewExpense::class, ['record' => $expense->id])
             ->assertOk()
             ->assertSee('factura.pdf')
-            ->assertSee('<table', false)
+            ->assertSee('data-embedded-documents', false)
+            ->assertSee('expense-document-row')
             ->assertSee(route('documents.file', [$document, 'download']), false)
-            ->assertDontSee('Subir documentos')
+            ->assertDontSee('Adjuntar archivos')
             ->assertDontSee('Archivo de reemplazo')
             ->assertDontSee('wire:click="remove(', false);
 
@@ -156,9 +157,9 @@ class DocumentIntegrationTest extends TestCase
             ->assertOk()
             ->assertSeeLivewire(DocumentManager::class)
             ->assertSee('factura.pdf')
-            ->assertSee('Subir documentos')
+            ->assertSee('Adjuntar archivos')
             ->assertSee('Archivo de reemplazo')
-            ->assertSee('Quitar');
+            ->assertSee('Eliminar');
     }
 
     public function test_collection_receipt_is_accessible_only_to_related_owner_and_administration(): void

@@ -64,15 +64,25 @@ class ExpenseTest extends TestCase
         ]);
     }
 
-    public function test_cannot_modify_distributed_expense_without_special_logic(): void
+    public function test_cannot_modify_distributed_expense_amount_without_special_logic(): void
     {
         $expense = Expense::factory()->distributed()->create();
 
         $this->expectException(DomainException::class);
 
         $expense->update([
-            'title' => 'Título modificado inválidamente',
+            'amount' => $expense->amount + 1,
         ]);
+    }
+
+    public function test_distributed_expense_allows_updating_title_and_notes(): void
+    {
+        $expense = Expense::factory()->distributed()->create();
+        $expense->update(['title' => 'Título corregido', 'notes' => 'Notas corregidas']);
+
+        $this->assertSame('Título corregido', $expense->fresh()->title);
+        $this->assertSame('Notas corregidas', $expense->fresh()->notes);
+        $this->assertSame(ExpenseStatus::Distributed, $expense->fresh()->status);
     }
 
     public function test_cancelled_expense_cannot_return_to_registered(): void
