@@ -109,6 +109,33 @@ class FilamentAdminTableDefaultsTest extends TestCase
         }
     }
 
+    public function test_expense_outflow_and_closing_tables_allow_showing_and_hiding_every_column(): void
+    {
+        foreach ([ListExpenses::class, ListExpenseFundingPayments::class, ListAccountingPeriods::class] as $page) {
+            $component = Livewire::test($page)->assertOk();
+            $table = $component->instance()->getTable();
+            $defaultState = $component->get('tableColumns');
+
+            foreach ($table->getColumns() as $column) {
+                $this->assertTrue($column->isToggleable(), "{$page}: {$column->getName()}");
+            }
+
+            foreach ([false, true] as $visible) {
+                $state = array_map(fn (array $column): array => array_replace($column, ['isToggled' => $visible]), $defaultState);
+                $component->call('applyTableColumnManager', $state)->assertOk();
+
+                $visibleColumns = $component->instance()->getTable()->getVisibleColumns();
+                $this->assertCount($visible ? count($defaultState) : 0, $visibleColumns, $page);
+
+                $restored = Livewire::test($page)->assertOk();
+                $this->assertCount($visible ? count($defaultState) : 0, $restored->instance()->getTable()->getVisibleColumns(), $page);
+            }
+
+            $component->call('resetTableColumnManager')->assertOk();
+            $this->assertSame($defaultState, $component->get('tableColumns'), $page);
+        }
+    }
+
     public function test_participations_is_a_single_root_item_immediately_after_users(): void
     {
         app(CommunitySettingsService::class)->update([

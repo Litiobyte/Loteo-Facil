@@ -137,28 +137,35 @@ class ExpenseFundingPaymentResource extends Resource
             ->columns(AdminTableColumns::contentSized([
                 TextColumn::make('id')
                     ->label('ID')
+                    ->toggleable()
                     ->sortable(),
                 TextColumn::make('expense.title')
                     ->label('Gasto')
+                    ->toggleable()
                     ->url(fn (ExpenseFundingPayment $record): string => ExpenseResource::getUrl('view', ['record' => $record->expense_id]))
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('payment_date')
                     ->label('Fecha de egreso')
+                    ->toggleable()
                     ->date('d/m/Y')
                     ->sortable(),
                 TextColumn::make('amount')
                     ->label('Monto egreso')
+                    ->toggleable()
                     ->money('CLP', locale: 'es_CL')
                     ->sortable(),
                 IconColumn::make('is_void')
                     ->label('Anulado')
+                    ->toggleable()
                     ->boolean(),
                 TextColumn::make('void_reason')
                     ->label('Motivo anulación')
+                    ->toggleable()
                     ->placeholder('-'),
                 TextColumn::make('creator.name')
                     ->label('Creado por')
+                    ->toggleable()
                     ->placeholder('-'),
                 TextColumn::make('created_at')
                     ->toggleable()
@@ -298,38 +305,38 @@ class ExpenseFundingPaymentResource extends Resource
                             ->compact()
                             ->divided()
                             ->schema([
-                        Section::make('Datos del egreso')
-                            ->contained(false)
-                            ->compact()
-                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                            ->schema([
-                        Select::make('expense_id')
-                            ->label('Gasto')
-                            ->required()
-                            ->searchable()
-                            ->preload()
-                            ->options(fn (): array => static::getExpenseOptions()),
-                        DatePicker::make('payment_date')
-                            ->label('Fecha de egreso')
-                            ->required()
-                            ->native(false)
-                            ->displayFormat('d/m/Y')
-                            ->default(now()->toDateString())
-                            ->maxDate(now()),
-                        ChileanNumberInput::make('amount')
-                            ->label('Monto egreso')
-                            ->required()
-                            ->minValue(0.01)
-                            ->prefix('$'),
-                        Textarea::make('notes')
-                            ->label('Notas')
-                            ->rows(2),
-                            ]),
-                        Section::make('Comprobante (opcional)')
-                            ->contained(false)
-                            ->compact()
-                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                            ->schema(FinancialReceipt::fields()),
+                                Section::make('Datos del egreso')
+                                    ->contained(false)
+                                    ->compact()
+                                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                    ->schema([
+                                        Select::make('expense_id')
+                                            ->label('Gasto')
+                                            ->required()
+                                            ->searchable()
+                                            ->preload()
+                                            ->options(fn (): array => static::getExpenseOptions()),
+                                        DatePicker::make('payment_date')
+                                            ->label('Fecha de egreso')
+                                            ->required()
+                                            ->native(false)
+                                            ->displayFormat('d/m/Y')
+                                            ->default(now()->toDateString())
+                                            ->maxDate(now()),
+                                        ChileanNumberInput::make('amount')
+                                            ->label('Monto egreso')
+                                            ->required()
+                                            ->minValue(0.01)
+                                            ->prefix('$'),
+                                        Textarea::make('notes')
+                                            ->label('Notas')
+                                            ->rows(2),
+                                    ]),
+                                Section::make('Comprobante (opcional)')
+                                    ->contained(false)
+                                    ->compact()
+                                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                    ->schema(FinancialReceipt::fields()),
                             ]),
                     ])
                     ->action(function (array $data): void {

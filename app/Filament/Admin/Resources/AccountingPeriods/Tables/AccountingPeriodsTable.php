@@ -29,17 +29,21 @@ class AccountingPeriodsTable
             ->columns(AdminTableColumns::contentSized([
                 TextColumn::make('consolidations')
                     ->label('Consolidaciones')
+                    ->toggleable()
                     ->state(fn (AccountingPeriod $record): int => count($record->snapshot?->metadata['consolidated'] ?? []))
                     ->badge()
                     ->color('gray'),
                 TextColumn::make('year')
                     ->label('Año')
+                    ->toggleable()
                     ->sortable(),
                 TextColumn::make('month')
                     ->label('Mes')
+                    ->toggleable()
                     ->sortable(),
                 TextColumn::make('status')
                     ->label('Estado')
+                    ->toggleable()
                     ->badge()
                     ->formatStateUsing(fn (AccountingPeriodStatus|string $state): string => ($state instanceof AccountingPeriodStatus ? $state : AccountingPeriodStatus::from($state))->getLabel())
                     ->color(fn (AccountingPeriodStatus|string $state): string => ($state instanceof AccountingPeriodStatus ? $state : AccountingPeriodStatus::from($state)) === AccountingPeriodStatus::Closed ? 'success' : 'gray'),
@@ -51,11 +55,13 @@ class AccountingPeriodsTable
                     ->searchable(),
                 TextColumn::make('closed_at')
                     ->label('Cerrado el')
+                    ->toggleable()
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('-')
                     ->sortable(),
                 TextColumn::make('reopened_at')
                     ->label('Reabierto el')
+                    ->toggleable()
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('-')
                     ->sortable(),
