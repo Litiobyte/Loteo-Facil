@@ -211,15 +211,18 @@ class ExpenseResource extends Resource
             ->columns(AdminTableColumns::contentSized([
                 TextColumn::make('is_recurring')
                     ->label('Mensual')
+                    ->toggleable()
                     ->badge()
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Mensual' : 'Único')
                     ->color('gray'),
                 TextColumn::make('title')
                     ->label('Título')
+                    ->toggleable()
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('category.name')
                     ->label('Categoría')
+                    ->toggleable()
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('supplier.name')
@@ -230,6 +233,7 @@ class ExpenseResource extends Resource
                     ->toggleable(),
                 TextColumn::make('amount')
                     ->label('Monto')
+                    ->toggleable()
                     ->money('CLP', locale: 'es_CL')
                     ->sortable()
                     ->summarize(
@@ -238,14 +242,17 @@ class ExpenseResource extends Resource
                     ),
                 TextColumn::make('expense_date')
                     ->label('Fecha gasto')
+                    ->toggleable()
                     ->date('d/m/Y')
                     ->sortable(),
                 TextColumn::make('due_date')
                     ->label('Vencimiento')
+                    ->toggleable()
                     ->date('d/m/Y')
                     ->sortable(),
                 TextColumn::make('distribution_type')
                     ->label('Distribución')
+                    ->toggleable()
                     ->badge()
                     ->formatStateUsing(fn (ExpenseDistributionType|string|null $state): string => match ($state instanceof ExpenseDistributionType ? $state : ExpenseDistributionType::from((string) $state)) {
                         ExpenseDistributionType::EqualByPartner => 'Partes iguales',
@@ -262,6 +269,7 @@ class ExpenseResource extends Resource
                     }),
                 TextColumn::make('status')
                     ->label('Estado')
+                    ->toggleable()
                     ->badge()
                     ->formatStateUsing(fn (ExpenseStatus|string|null $state): string => match ($state instanceof ExpenseStatus ? $state : ExpenseStatus::from((string) $state)) {
                         ExpenseStatus::Registered => 'Registrado',
@@ -282,10 +290,12 @@ class ExpenseResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('funded_amount')
                     ->label('Pagado desde caja')
+                    ->toggleable()
                     ->money('CLP', locale: 'es_CL')
                     ->sortable(),
                 TextColumn::make('pending_funding')
                     ->label('Saldo por pagar')
+                    ->toggleable()
                     ->state(fn (Expense $record): float => max(0, round((float) $record->amount - (float) $record->funded_amount, 2)))
                     ->money('CLP', locale: 'es_CL')
                     ->sortable(),
