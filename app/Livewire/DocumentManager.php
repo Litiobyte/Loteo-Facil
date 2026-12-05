@@ -35,6 +35,9 @@ class DocumentManager extends Component
     #[Locked]
     public bool $required = false;
 
+    #[Locked]
+    public bool $readOnly = false;
+
     public ?int $typeId = null;
 
     public array $files = [];
@@ -43,7 +46,7 @@ class DocumentManager extends Component
 
     public $replacement = null;
 
-    public function mount(Model $entity, string $moduleKey, bool $multiple = true, bool $required = false): void
+    public function mount(Model $entity, string $moduleKey, bool $multiple = true, bool $required = false, bool $readOnly = false): void
     {
         abort_unless($entity->exists && DocumentService::moduleFor($entity::class) === $moduleKey, 404);
         $this->entityClass = $entity::class;
@@ -51,11 +54,13 @@ class DocumentManager extends Component
         $this->moduleKey = $moduleKey;
         $this->multiple = $multiple;
         $this->required = $required;
+        $this->readOnly = $readOnly;
         $this->entity();
     }
 
     public function upload(): void
     {
+        abort_if($this->readOnly, 403);
         $entity = $this->entity();
         Gate::authorize('create', Document::class);
         $rules = ['typeId' => ['required', 'integer']];
@@ -77,6 +82,7 @@ class DocumentManager extends Component
 
     public function replace(int $documentId): void
     {
+        abort_if($this->readOnly, 403);
         $document = $this->document($documentId);
         Gate::authorize('update', $document);
         $this->validate(['replacement' => ['required', 'file']]);
@@ -87,6 +93,7 @@ class DocumentManager extends Component
 
     public function remove(int $documentId): void
     {
+        abort_if($this->readOnly, 403);
         $entity = $this->entity();
         $document = $this->document($documentId);
         Gate::authorize('delete', $document);
@@ -140,6 +147,11 @@ class DocumentManager extends Component
         $documents = app(DocumentAuthorizationService::class)
             ->visibleQuery(auth()->user())->with('type')->whereIn('id', $linked)
             ->latest()->paginate(10, ['*'], 'documents-'.md5($this->entityClass.':'.$this->entityId));
+
+        if ($this->readOnly) {
+            return view('livewire.document-list', ['documents' => $documents]);
+        }
+
         $types = DocumentType::query()->where('community_id', 1)->where('is_active', true)
             ->whereHas('modules', fn ($query) => $query->where('module_key', $this->moduleKey))
             ->orderBy('name')->get();

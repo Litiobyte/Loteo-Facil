@@ -19,7 +19,13 @@ trait HasDocumentManager
                 'entity' => $this->getRecord(),
                 'moduleKey' => DocumentService::moduleFor($this->getRecord()::class),
                 'required' => false,
+                'readOnly' => $this->isDocumentManagerReadOnly(),
             ])->columnSpanFull(),
         ]);
+    }
+
+    protected function isDocumentManagerReadOnly(): bool
+    {
+        return false;
     }
 }
