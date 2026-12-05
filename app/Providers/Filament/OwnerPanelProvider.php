@@ -67,6 +67,7 @@ class OwnerPanelProvider extends PanelProvider
             ])
             ->navigationGroups([
                 NavigationGroup::make('Finanzas'),
+                NavigationGroup::make('Archivos'),
                 NavigationGroup::make('Mis Datos'),
             ])
             ->middleware([

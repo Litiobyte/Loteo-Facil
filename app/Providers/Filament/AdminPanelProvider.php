@@ -2,8 +2,8 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Admin\Widgets\CashOnHandStatWidget;
 use App\Filament\Admin\Widgets\AssignedAreaStatWidget;
+use App\Filament\Admin\Widgets\CashOnHandStatWidget;
 use App\Filament\Admin\Widgets\CollectionsTrendChartWidget;
 use App\Filament\Admin\Widgets\DelinquentOwnersStatWidget;
 use App\Filament\Admin\Widgets\LatestCollectionsTableWidget;
@@ -100,6 +100,7 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Finanzas'),
                 NavigationGroup::make('Loteo'),
                 NavigationGroup::make('Importaciones'),
+                NavigationGroup::make('Archivos'),
                 NavigationGroup::make('Administración'),
                 NavigationGroup::make('Configuración'),
             ])

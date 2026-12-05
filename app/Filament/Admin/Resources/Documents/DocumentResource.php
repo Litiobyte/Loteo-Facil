@@ -3,14 +3,12 @@
 namespace App\Filament\Admin\Resources\Documents;
 
 use App\Domain\Documents\Services\DocumentAuthorizationService;
-use App\Filament\Admin\Resources\CollectionResource;
+use App\Domain\Documents\Services\DocumentService;
 use App\Filament\Admin\Resources\Documents\Pages\ManageDocuments;
-use App\Filament\Admin\Resources\ExpenseFundingPayments\ExpenseFundingPaymentResource;
-use App\Filament\Admin\Resources\ExpenseResource;
-use App\Filament\Admin\Resources\ShareHoldingResource;
-use App\Filament\Resources\Lotes\LoteResource;
+use App\Filament\Concerns\HasDocumentCategoryNavigation;
 use App\Models\Collection;
 use App\Models\Document;
+use App\Models\DocumentCategory;
 use App\Models\DocumentType;
 use App\Models\Expense;
 use App\Models\ExpenseFundingPayment;
@@ -22,9 +20,11 @@ use App\Models\ShareHolding;
 use App\Models\ShareMovement;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -34,12 +34,16 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use UnitEnum;
 
 class DocumentResource extends Resource
 {
+    use HasDocumentCategoryNavigation;
+
     protected static ?string $model = Document::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
@@ -60,18 +64,15 @@ class DocumentResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return app(DocumentAuthorizationService::class)->visibleQuery(auth()->user())
-            ->with(['type.modules', 'uploader', 'links.documentable' => fn (MorphTo $morph) => $morph->morphWith([
-                Collection::class => ['propietario'],
-                PartnerCharge::class => ['propietario'],
-                ShareHolding::class => ['propietario'],
-                ShareContribution::class => ['propietario'],
-                ShareMovement::class => ['holding.propietario'],
-            ])]);
+            ->with(['category', 'type']);
     }
 
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
+            Select::make('document_category_id')->label('Categoría')->placeholder('Sin categoría')
+                ->options(fn (): array => DocumentCategory::options())->searchable()
+                ->rules([Rule::exists('document_categories', 'id')->where('community_id', 1)]),
             Textarea::make('description')->label('Descripción')->maxLength(2000),
             DatePicker::make('document_date')->label('Fecha del documento')->native(false),
         ]);
@@ -79,28 +80,19 @@ class DocumentResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->defaultSort('created_at', 'desc')->columns([
-            TextColumn::make('original_name')->label('Nombre')->searchable()->sortable(),
-            TextColumn::make('type.name')->label('Tipo')->sortable(),
-            TextColumn::make('type.modules.module_key')->label('Módulos')->badge(),
-            TextColumn::make('origin')->label('Registro relacionado')->state(fn (Document $record): string => $record->links->map(
-                fn ($link): string => class_basename($link->documentable_type).' #'.$link->documentable_id
-            )->implode(', '))->wrap(),
-            TextColumn::make('owners')->label('Propietario relacionado')->state(fn (Document $record): string => $record->links->map(function ($link): ?string {
-                $entity = $link->documentable;
-                $owner = match (true) {
-                    $entity instanceof Propietario => $entity,
-                    $entity instanceof Collection, $entity instanceof PartnerCharge, $entity instanceof ShareHolding, $entity instanceof ShareContribution => $entity->propietario,
-                    $entity instanceof ShareMovement => $entity->holding?->propietario,
-                    default => null,
-                };
-
-                return $owner?->nombre_completo;
-            })->filter()->unique()->implode(', '))->placeholder('-')->wrap(),
+        return $table->extraAttributes(['class' => 'document-files-table'])->defaultSort('created_at', 'desc')->columns([
+            TextColumn::make('original_name')->label('Nombre')->searchable()->sortable()
+                ->width('100%')
+                ->extraCellAttributes(['class' => 'document-name-cell'])
+                ->extraAttributes(['class' => 'document-name-text'])
+                ->tooltip(fn (Document $record): string => $record->original_name),
+            TextColumn::make('type.name')->label('Tipo')->sortable()->wrap()
+                ->extraCellAttributes(['class' => 'document-type-cell']),
+            TextColumn::make('category.name')->label('Categoría')->placeholder('Sin categoría')->sortable()->wrap(),
             TextColumn::make('visibility')->label('Visibilidad')->badge(),
-            TextColumn::make('uploader.name')->label('Subido por'),
             TextColumn::make('document_date')->label('Fecha')->date('d/m/Y')->placeholder('-')->sortable(),
         ])->filters([
+            SelectFilter::make('document_category_id')->label('Categoría')->options(fn (): array => DocumentCategory::options()),
             SelectFilter::make('document_type_id')->label('Tipo')->options(fn (): array => DocumentType::query()->where('community_id', 1)->orderBy('name')->pluck('name', 'id')->all()),
             SelectFilter::make('module')->label('Módulo')->options(['acciones' => 'Acciones', 'finanzas' => 'Finanzas', 'comunidad' => 'Comunidad', 'lotes' => 'Lotes'])
                 ->query(fn (Builder $query, array $data): Builder => $query->when($data['value'] ?? null, fn (Builder $query, string $value): Builder => $query->whereHas('type.modules', fn (Builder $module) => $module->where('module_key', $value)))),
@@ -123,36 +115,39 @@ class DocumentResource extends Resource
             ])->query(fn (Builder $query, array $data): Builder => $query
                 ->when($data['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('document_date', '>=', $date))
                 ->when($data['until'] ?? null, fn (Builder $query, string $date) => $query->whereDate('document_date', '<=', $date))),
+        ])->toolbarActions([
+            BulkAction::make('categorize')->label('Cambiar categoría')->authorize(fn (): bool => static::canAccess())
+                ->schema([
+                    Select::make('document_category_id')->label('Categoría')->placeholder('Sin categoría')
+                        ->options(fn (): array => DocumentCategory::options())
+                        ->rules([Rule::exists('document_categories', 'id')->where('community_id', 1)]),
+                ])->action(function (EloquentCollection $records, array $data): void {
+                    foreach ($records as $record) {
+                        Gate::authorize('update', $record);
+                        $record->update(['document_category_id' => $data['document_category_id'] ?? null]);
+                    }
+                })->deselectRecordsAfterCompletion(),
         ])->recordActions([
             Action::make('preview')->label('Vista previa')->url(fn (Document $record): string => route('documents.file', [$record, 'preview']))->openUrlInNewTab()
+                ->icon('heroicon-o-eye')->iconButton()->tooltip('Vista previa')
                 ->visible(fn (Document $record): bool => auth()->user()->can('view', $record)),
             Action::make('download')->label('Descargar')->url(fn (Document $record): string => route('documents.file', [$record, 'download']))
+                ->icon('heroicon-o-arrow-down-tray')->iconButton()->tooltip('Descargar')
                 ->visible(fn (Document $record): bool => auth()->user()->can('view', $record)),
-            Action::make('origin')->label('Ir al registro')->url(fn (Document $record): ?string => self::originUrl($record))
-                ->visible(fn (Document $record): bool => self::originUrl($record) !== null),
-            ViewAction::make(),
-            EditAction::make(),
+            EditAction::make()->label('Editar')->icon('heroicon-o-pencil-square')->iconButton()->tooltip('Editar'),
+            DeleteAction::make()->label('Eliminar')->icon('heroicon-o-trash')->iconButton()->tooltip('Eliminar')
+                ->requiresConfirmation()
+                ->using(function (Document $record): bool {
+                    app(DocumentService::class)->delete(auth()->user(), $record);
+
+                    return true;
+                }),
         ]);
     }
 
     public static function can(string|UnitEnum $action, ?Model $record = null): bool
     {
         return auth()->user()?->can($action, $record ?? static::getModel()) ?? false;
-    }
-
-    private static function originUrl(Document $document): ?string
-    {
-        $entity = $document->links->first()?->documentable;
-
-        return match (true) {
-            $entity instanceof Expense => ExpenseResource::getUrl('view', ['record' => $entity]),
-            $entity instanceof Collection => CollectionResource::getUrl('view', ['record' => $entity]),
-            $entity instanceof ExpenseFundingPayment => ExpenseFundingPaymentResource::getUrl('view', ['record' => $entity]),
-            $entity instanceof Lote => LoteResource::getUrl('view', ['record' => $entity]),
-            $entity instanceof ShareContribution, $entity instanceof ShareHolding => ShareHoldingResource::getUrl('view', ['owner' => $entity->propietario_id]),
-            $entity instanceof ShareMovement => ShareHoldingResource::getUrl('view', ['owner' => $entity->holding->propietario_id]),
-            default => null,
-        };
     }
 
     public static function getPages(): array

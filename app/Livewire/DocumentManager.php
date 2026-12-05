@@ -8,15 +8,20 @@ use App\Filament\Forms\ExpenseAttachments;
 use App\Filament\Forms\FinancialReceipt;
 use App\Models\Document;
 use App\Models\Documentable;
+use App\Models\DocumentCategory;
 use App\Models\DocumentType;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -59,6 +64,8 @@ class DocumentManager extends Component implements HasForms
 
     public array $fileTypes = [];
 
+    public ?int $categoryId = null;
+
     public ?array $incomingFiles = [];
 
     #[Locked]
@@ -72,7 +79,7 @@ class DocumentManager extends Component implements HasForms
 
     public $replacement = null;
 
-    public function mount(Model $entity, string $moduleKey, bool $multiple = true, bool $required = false, bool $readOnly = false, bool $embedded = false, bool $existingOnly = false): void
+    public function mount(Model $entity, string $moduleKey, bool $multiple = true, bool $required = false, bool $readOnly = false, bool $embedded = false, bool $existingOnly = false, ?int $categoryId = null): void
     {
         abort_unless($entity->exists && DocumentService::moduleFor($entity::class) === $moduleKey, 404);
         $this->entityClass = $entity::class;
@@ -83,9 +90,10 @@ class DocumentManager extends Component implements HasForms
         $this->readOnly = $readOnly;
         $this->embedded = $embedded;
         $this->existingOnly = $existingOnly;
+        $this->categoryId = $categoryId;
         $this->entity();
         if ($embedded) {
-            $this->form->fill();
+            $this->form->fill(['categoryId' => $this->categoryId]);
             $this->replacementForm->fill();
         }
     }
@@ -100,6 +108,7 @@ class DocumentManager extends Component implements HasForms
         return $schema->components([
             FileUpload::make('incomingFiles')
                 ->label('Adjuntar archivos')
+                ->helperText('PDF, JPG, PNG o WEBP · Máximo 10 MB por archivo · Hasta 20 archivos por carga. Límites del servidor: '.ini_get('upload_max_filesize').' por archivo y '.ini_get('post_max_size').' por solicitud.')
                 ->multiple()
                 ->disk('local')
                 ->visibility('private')
@@ -119,6 +128,9 @@ class DocumentManager extends Component implements HasForms
                     }
                     $component->state([]);
                 }),
+            Select::make('categoryId')->label('Categoría de los archivos')->placeholder('Sin categoría')
+                ->options(fn (): array => DocumentCategory::options())
+                ->visible(fn (): bool => $this->moduleKey === 'comunidad')->searchable(),
         ]);
     }
 
@@ -154,12 +166,16 @@ class DocumentManager extends Component implements HasForms
         $this->dispatch('close-modal', id: 'document-replacement-'.$this->getId());
     }
 
-    public function upload(): void
+    public function saveDocuments(): void
     {
         abort_if($this->readOnly || $this->existingOnly, 403);
         $entity = $this->entity();
         Gate::authorize('create', Document::class);
-        $rules = $this->embedded ? [] : ['typeId' => ['required', 'integer']];
+        $this->resetValidation();
+        $rules = ['categoryId' => ['nullable', Rule::exists('document_categories', 'id')->where('community_id', 1)]];
+        if (! $this->embedded) {
+            $rules['typeId'] = ['required', 'integer'];
+        }
         $rules += $this->multiple
             ? ['files' => ['required', 'array', 'min:1', 'max:20'], 'files.*' => ['required', 'file']]
             : ['singleFile' => ['required', 'file']];
@@ -170,25 +186,60 @@ class DocumentManager extends Component implements HasForms
         }
         $this->validate($rules, [
             'fileTypes.*.required' => 'Selecciona un tipo de documento para cada archivo.',
+            'files.required' => 'No hay archivos listos para guardar. Selecciona los archivos y espera a que termine su carga temporal.',
+            'files.*.uploaded' => 'No se pudo recibir uno de los archivos. Vuelve a seleccionarlo y verifica el límite de tamaño del servidor.',
         ]);
         $type = $this->embedded ? null : DocumentType::query()->where('community_id', 1)->findOrFail($this->typeId);
+        $savedCount = 0;
+        $failedCount = 0;
         foreach ($this->multiple ? $this->files : [$this->singleFile] as $index => $file) {
-            $fileType = $this->embedded
-                ? DocumentType::query()->where('community_id', 1)->findOrFail($this->fileTypes[$index])
-                : $type;
-            app(DocumentService::class)->upload(auth()->user(), $entity, $fileType, $file, ! $this->multiple);
+            try {
+                $fileType = $this->embedded
+                    ? DocumentType::query()->where('community_id', 1)->findOrFail($this->fileTypes[$index])
+                    : $type;
+                app(DocumentService::class)->upload(auth()->user(), $entity, $fileType, $file, ! $this->multiple, $this->categoryId);
+            } catch (ValidationException $exception) {
+                if (! $this->embedded) {
+                    throw $exception;
+                }
+                foreach ($exception->errors() as $key => $messages) {
+                    $this->addError($key, $file->getClientOriginalName().': '.implode(' ', $messages));
+                }
+                $failedCount++;
+
+                continue;
+            } catch (\Throwable $exception) {
+                if (! $this->embedded || $exception instanceof AuthorizationException) {
+                    throw $exception;
+                }
+                report($exception);
+                $this->addError("files.{$index}", $file->getClientOriginalName().': No se pudo guardar el archivo. Reintenta; si persiste, contacta a administración.');
+                $failedCount++;
+
+                continue;
+            }
+            $savedCount++;
             $this->resetPage('documents-'.md5($this->entityClass.':'.$this->entityId));
             if ($this->multiple) {
                 unset($this->files[$index]);
                 unset($this->fileTypes[$index]);
             }
         }
+        if ($savedCount > 0) {
+            $this->dispatch('participation-documents-updated');
+        }
+        if ($failedCount > 0) {
+            Notification::make()->warning()->title('Carga incompleta')
+                ->body("Se guardaron {$savedCount} archivos y quedaron {$failedCount} pendientes. Revisa los errores y vuelve a presionar Subir archivos; los ya guardados no se duplicarán.")
+                ->persistent()->send();
+
+            return;
+        }
         $this->files = [];
         $this->singleFile = null;
         $this->preview = [];
         $this->resetPage('documents-'.md5($this->entityClass.':'.$this->entityId));
         Notification::make()->title('Documentos guardados')->success()->send();
-        $this->dispatch('participation-documents-updated');
     }
 
     public function updatedFiles(): void

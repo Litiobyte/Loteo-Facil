@@ -182,7 +182,7 @@ class ParticipationFilamentTest extends TestCase
             ->call('selectOperation', 'contribution:'.$correction->id)->assertSee('No hay documentos asociados.');
         Livewire::test(DocumentManager::class, ['entity' => $correction, 'moduleKey' => 'acciones'])
             ->set('typeId', $type->id)->set('files', [UploadedFile::fake()->createWithContent('respaldo-correccion.pdf', "%PDF-1.4\nfile")])
-            ->call('upload')->assertHasNoErrors()->assertDispatched('participation-documents-updated');
+            ->call('saveDocuments')->assertHasNoErrors()->assertDispatched('participation-documents-updated');
         $document = Document::query()->sole();
         $page->dispatch('participation-documents-updated')->assertSet('selectedOperation', 'contribution:'.$correction->id)
             ->assertSet('selectedDocument', $document->id)->assertSee('respaldo-correccion.pdf')

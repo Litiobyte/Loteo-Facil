@@ -1,6 +1,6 @@
 <div class="expense-documents-embedded" data-embedded-documents>
     @if (! $readOnly)
-        <p>{{ $existingOnly ? 'Los nuevos archivos se adjuntan con Guardar cambios. Eliminar o reemplazar un archivo existente se aplica de inmediato.' : 'Las cargas y eliminaciones se guardan inmediatamente, por separado de los cambios del gasto.' }}</p>
+        <p>{{ $moduleKey === 'comunidad' ? 'Arrastra o selecciona varios archivos, elige el tipo de cada uno y presiona Subir archivos para guardarlos.' : ($existingOnly ? 'Los nuevos archivos se adjuntan con Guardar cambios. Eliminar o reemplazar un archivo existente se aplica de inmediato.' : 'Las cargas y eliminaciones se guardan inmediatamente, por separado de los cambios del gasto.') }}</p>
     @else
         @include('filament.documents.attachments-heading')
     @endif
@@ -39,8 +39,8 @@
             </div>
         @endforeach
         @if (count($files))
-            <x-filament::button type="button" wire:click="upload" wire:loading.attr="disabled" wire:target="upload,files,incomingFiles">Guardar documentos</x-filament::button>
-            <span wire:loading wire:target="upload,incomingFiles" role="status">Guardando documentos…</span>
+            <x-filament::button type="button" wire:click="saveDocuments" wire:loading.attr="disabled" wire:target="saveDocuments,files,incomingFiles">{{ $moduleKey === 'comunidad' ? 'Subir archivos' : 'Guardar documentos' }}</x-filament::button>
+            <span wire:loading wire:target="saveDocuments,incomingFiles" role="status">Guardando documentos…</span>
         @endif
     @endcan
     @endif

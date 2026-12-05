@@ -33,7 +33,7 @@
             @endif
 
             @can('create', \App\Models\Document::class)
-                <form wire:submit="upload" class="grid gap-6">
+                <form wire:submit="saveDocuments" class="grid gap-6">
                     <div class="grid gap-2">
                         <label for="lf-doc-type" class="text-sm font-semibold text-gray-950 dark:text-white">Tipo de documento <span class="text-danger-600" aria-hidden="true">*</span></label>
                         <x-filament::input.wrapper>
@@ -60,13 +60,13 @@
                                     <x-filament::input id="lf-doc-files" type="file" wire:model="singleFile" accept=".pdf,.jpg,.jpeg,.png,.webp" required aria-describedby="lf-doc-files-help" />
                                 @endif
                             </x-filament::input.wrapper>
-                            <span wire:loading wire:target="upload" role="status" class="text-sm text-gray-500 dark:text-gray-400">Procesando archivos…</span>
+                            <span wire:loading wire:target="saveDocuments" role="status" class="text-sm text-gray-500 dark:text-gray-400">Procesando archivos…</span>
                         </div>
                         <p id="lf-doc-files-help" class="text-sm leading-6 text-gray-500 dark:text-gray-400">Hasta 20 archivos por carga. El tipo seleccionado aplica a todos los archivos de la carga.</p>
                     </div>
 
                     <div class="flex justify-end">
-                        <x-filament::button type="submit" icon="heroicon-o-arrow-up-tray" wire:loading.attr="disabled" wire:target="upload">Subir documentos</x-filament::button>
+                        <x-filament::button type="submit" icon="heroicon-o-arrow-up-tray" wire:loading.attr="disabled" wire:target="saveDocuments">Subir documentos</x-filament::button>
                     </div>
                 </form>
             @endcan

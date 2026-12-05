@@ -44,7 +44,7 @@ class DocumentManagerTest extends TestCase
             ->assertSee('Contrato')->assertDontSee('No disponible')
             ->set('typeId', $type->id)
             ->set('files', [UploadedFile::fake()->createWithContent('contrato.pdf', "%PDF-1.4\nfile")])
-            ->call('upload')->assertHasNoErrors()->assertSee('contrato.pdf');
+            ->call('saveDocuments')->assertHasNoErrors()->assertSee('contrato.pdf');
         $document = Document::firstOrFail();
         $url = route('documents.file', [$document, 'download']);
         $this->get($url)->assertOk();
@@ -81,7 +81,7 @@ class DocumentManagerTest extends TestCase
         Livewire::test(DocumentManager::class, ['entity' => $owner, 'moduleKey' => 'acciones'])
             ->set('typeId', $type->id)
             ->set('files', [UploadedFile::fake()->createWithContent('fake.pdf', 'texto')])
-            ->call('upload')->assertHasErrors('file');
+            ->call('saveDocuments')->assertHasErrors('file');
         $this->assertDatabaseCount('documents', 0);
     }
 
@@ -101,12 +101,12 @@ class DocumentManagerTest extends TestCase
         ])->call('validateRequired')->assertHasErrors('documents')
             ->set('typeId', $inactive->id)
             ->set('singleFile', UploadedFile::fake()->createWithContent('x.pdf', "%PDF-1.4\nfile"))
-            ->call('upload')->assertHasErrors('type')
+            ->call('saveDocuments')->assertHasErrors('type')
             ->set('typeId', $type->id)
-            ->call('upload')->assertHasNoErrors()
+            ->call('saveDocuments')->assertHasNoErrors()
             ->call('validateRequired')->assertHasNoErrors();
         $component->set('singleFile', UploadedFile::fake()->createWithContent('y.pdf', "%PDF-1.4\nfile"))
-            ->call('upload')->assertHasErrors('file');
+            ->call('saveDocuments')->assertHasErrors('file');
         $this->assertDatabaseCount('documents', 1);
     }
 
@@ -122,9 +122,9 @@ class DocumentManagerTest extends TestCase
         $component = Livewire::test(DocumentManager::class, ['entity' => $owner, 'moduleKey' => 'acciones'])
             ->set('typeId', $type->id)
             ->set('files', [UploadedFile::fake()->createWithContent('x.pdf', "%PDF-1.4\nfile")])
-            ->call('upload')->assertHasNoErrors();
+            ->call('saveDocuments')->assertHasNoErrors();
         $component->set('files', [UploadedFile::fake()->createWithContent('y.pdf', "%PDF-1.4\nfile")])
-            ->call('upload')->assertHasErrors('file');
+            ->call('saveDocuments')->assertHasErrors('file');
         $this->assertDatabaseCount('documents', 1);
     }
 
@@ -177,7 +177,7 @@ class DocumentManagerTest extends TestCase
             $admin, $owner, $type, UploadedFile::fake()->createWithContent('contrato.pdf', "%PDF-1.4\nfile"),
         );
 
-        foreach (['upload', 'replace', 'remove'] as $method) {
+        foreach (['saveDocuments', 'replace', 'remove'] as $method) {
             Livewire::test(DocumentManager::class, [
                 'entity' => $owner, 'moduleKey' => 'acciones', 'readOnly' => true,
             ])->assertSee('contrato.pdf')

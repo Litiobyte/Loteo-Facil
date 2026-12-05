@@ -6,6 +6,7 @@ use App\Models\Collection;
 use App\Models\CommunitySetting;
 use App\Models\Document;
 use App\Models\Documentable;
+use App\Models\DocumentCategory;
 use App\Models\DocumentType;
 use App\Models\Expense;
 use App\Models\ExpenseFundingPayment;
@@ -46,7 +47,7 @@ class DocumentService
         return self::MODULES[$model] ?? null;
     }
 
-    public function upload(User $user, Model $entity, DocumentType $type, UploadedFile $file, bool $single = false): Document
+    public function upload(User $user, Model $entity, DocumentType $type, UploadedFile $file, bool $single = false, ?int $categoryId = null): Document
     {
         Gate::forUser($user)->authorize('create', Document::class);
         $this->assertOutsideTransaction();
@@ -56,7 +57,10 @@ class DocumentService
         }
         $stored = null;
         try {
-            return DB::transaction(function () use ($user, $entity, $type, $file, $module, $single, &$stored): Document {
+            return DB::transaction(function () use ($user, $entity, $type, $file, $module, $single, $categoryId, &$stored): Document {
+                if ($categoryId !== null && ! DocumentCategory::query()->where('community_id', 1)->whereKey($categoryId)->lockForUpdate()->first()) {
+                    throw ValidationException::withMessages(['categoryId' => 'La categoría no pertenece a esta comunidad.']);
+                }
                 $entity = $entity->newQuery()->whereKey($entity->getKey())->lockForUpdate()->firstOrFail();
                 $type = DocumentType::query()->whereKey($type->getKey())->lockForUpdate()->firstOrFail();
                 if ($single && Documentable::query()->where('documentable_type', $entity->getMorphClass())
@@ -78,6 +82,7 @@ class DocumentService
                 $stored = $this->storage->store($file, $type);
                 $document = Document::query()->create($stored + [
                     'document_type_id' => $type->getKey(), 'uploaded_by' => $user->getKey(), 'visibility' => $visibility,
+                    'document_category_id' => $categoryId,
                 ]);
                 Documentable::query()->create([
                     'document_id' => $document->getKey(), 'documentable_type' => $entity->getMorphClass(),
