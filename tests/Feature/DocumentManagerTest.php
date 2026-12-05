@@ -164,6 +164,47 @@ class DocumentManagerTest extends TestCase
         $component->set('entityId', $other->id);
     }
 
+    public function test_read_only_manager_rejects_all_document_mutations(): void
+    {
+        Storage::fake('documents');
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $owner = Propietario::factory()->create();
+        $type = DocumentType::create(['name' => 'Contrato']);
+        $type->modules()->create(['module_key' => 'acciones']);
+        $this->actingAs($admin);
+        $document = app(DocumentService::class)->upload(
+            $admin, $owner, $type, UploadedFile::fake()->createWithContent('contrato.pdf', "%PDF-1.4\nfile"),
+        );
+
+        foreach (['upload', 'replace', 'remove'] as $method) {
+            Livewire::test(DocumentManager::class, [
+                'entity' => $owner, 'moduleKey' => 'acciones', 'readOnly' => true,
+            ])->assertSee('contrato.pdf')
+                ->assertDontSee('Subir documentos')
+                ->call($method, $document->id)->assertForbidden();
+        }
+
+        $this->assertNotSoftDeleted($document);
+        $this->assertDatabaseCount('documents', 1);
+        $this->assertDatabaseCount('documentables', 1);
+        Storage::disk('documents')->assertExists($document->file_path);
+    }
+
+    public function test_read_only_mode_is_locked_against_client_changes(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $owner = Propietario::factory()->create();
+        $this->actingAs($admin);
+        $component = Livewire::test(DocumentManager::class, [
+            'entity' => $owner, 'moduleKey' => 'acciones', 'readOnly' => true,
+        ]);
+
+        $this->expectException(CannotUpdateLockedPropertyException::class);
+        $component->set('readOnly', false);
+    }
+
     public function test_owner_documents_are_authorized_and_paginated_without_per_document_link_queries(): void
     {
         Role::findOrCreate('admin', 'web');
