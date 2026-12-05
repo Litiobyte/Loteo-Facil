@@ -6,7 +6,6 @@ use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Models\CommunitySetting;
 use App\Models\Expense;
-use App\Models\Propietario;
 use App\Models\ShareHolding;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -226,10 +225,8 @@ class ExpenseDistributionService
             $owners[$id]['area'] = $owners[$id]['area']->plus($holding->equivalentSquareMeters());
             $owners[$id]['holdings'][] = $holding->only(['id', 'quantity', 'square_meters_per_share']);
         }
-        if ($equal) {
-            $ids = $settings->mode === 'shares'
-                ? Propietario::query()->orderBy('id')->pluck('id')
-                : $this->activeOwnersWithHectares()->pluck('propietario_id')->merge(array_keys($owners))->unique();
+        if ($equal && $settings->mode === 'mixed') {
+            $ids = $this->activeOwnersWithHectares()->pluck('propietario_id');
             foreach ($ids as $id) {
                 $owners[$id] ??= ['quantity' => BigDecimal::zero(), 'area' => BigDecimal::zero(), 'holdings' => []];
             }
