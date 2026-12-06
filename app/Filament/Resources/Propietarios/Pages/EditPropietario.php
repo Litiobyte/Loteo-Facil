@@ -13,7 +13,9 @@ class EditPropietario extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->requiresConfirmation()
+                ->modalDescription('Se eliminará el propietario y su historial de destinatarios, aperturas y lecturas de comunicaciones. No elimina al usuario ni los comunicados. Se mantienen las restricciones financieras.'),
         ];
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CommunicationPixelController;
 use App\Http\Controllers\CommunityLogoController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DocumentFileController;
@@ -21,6 +22,8 @@ Route::get('/health', function () {
         'service' => config('app.name'),
     ]);
 });
+
+Route::get('/communications/open/{token}', CommunicationPixelController::class)->name('communications.pixel');
 
 Route::get('/documents/{document}/{action}', DocumentFileController::class)
     ->whereIn('action', ['preview', 'download'])

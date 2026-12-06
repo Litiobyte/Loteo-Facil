@@ -2,6 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\RequestPasswordReset;
+use App\Filament\Auth\ResetPassword;
 use App\Filament\Owner\Auth\ChangePassword;
 use App\Filament\Owner\Auth\Login;
 use App\Filament\Owner\Pages\Dashboard;
@@ -32,6 +34,7 @@ class OwnerPanelProvider extends PanelProvider
             ->id('owner')
             ->path('propietario')
             ->login(Login::class)
+            ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->profile(ChangePassword::class, isSimple: false)
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
@@ -67,6 +70,7 @@ class OwnerPanelProvider extends PanelProvider
             ])
             ->navigationGroups([
                 NavigationGroup::make('Finanzas'),
+                NavigationGroup::make('Comunicaciones'),
                 NavigationGroup::make('Archivos'),
                 NavigationGroup::make('Mis Datos'),
             ])

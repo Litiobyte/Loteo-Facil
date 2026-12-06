@@ -15,12 +15,14 @@ use App\Models\ShareContribution;
 use App\Models\ShareHolding;
 use App\Models\ShareMovement;
 use App\Models\User;
+use App\Notifications\BrandedResetPassword;
 use App\Policies\DocumentPolicy;
 use App\Policies\DocumentTypePolicy;
 use App\Policies\LotePolicy;
 use App\Policies\PartnerChargePolicy;
 use App\Policies\PropietarioPolicy;
 use App\Policies\UserPolicy;
+use Filament\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -32,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(ResetPassword::class, BrandedResetPassword::class);
     }
 
     /**

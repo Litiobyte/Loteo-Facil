@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\ExpenseFundingPayments;
 
+use App\Domain\Balances\Services\CashBalanceService;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ExpenseFundingPaymentService;
 use App\Filament\Admin\Resources\ExpenseFundingPayments\Pages\ListExpenseFundingPayments;
@@ -16,12 +17,14 @@ use BackedEnum;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
@@ -225,12 +228,14 @@ class ExpenseFundingPaymentResource extends Resource
                             ->maxDate(now()),
                         ChileanNumberInput::make('amount')
                             ->label('Monto egreso')
+                            ->live(onBlur: true)
                             ->required()
                             ->minValue(0.01)
                             ->prefix('$'),
                         Textarea::make('notes')
                             ->label('Notas')
                             ->rows(2),
+                        ...static::cashConfirmationFields(),
                     ])
                     ->fillForm(fn (ExpenseFundingPayment $record): array => [
                         'payment_date' => $record->payment_date?->toDateString() ?? now()->toDateString(),
@@ -244,6 +249,7 @@ class ExpenseFundingPaymentResource extends Resource
                                 amount: (float) ($data['amount'] ?? 0),
                                 paymentDate: (string) ($data['payment_date'] ?? now()->toDateString()),
                                 notes: $data['notes'] ?? null,
+                                allowNegativeCash: (bool) ($data['confirm_negative_cash'] ?? false),
                             );
 
                             Notification::make()
@@ -325,12 +331,14 @@ class ExpenseFundingPaymentResource extends Resource
                                             ->maxDate(now()),
                                         ChileanNumberInput::make('amount')
                                             ->label('Monto egreso')
+                                            ->live(onBlur: true)
                                             ->required()
                                             ->minValue(0.01)
                                             ->prefix('$'),
                                         Textarea::make('notes')
                                             ->label('Notas')
                                             ->rows(2),
+                                        ...static::cashConfirmationFields(),
                                     ]),
                                 Section::make('Comprobante (opcional)')
                                     ->contained(false)
@@ -348,6 +356,7 @@ class ExpenseFundingPaymentResource extends Resource
                                 amount: (float) ($data['amount'] ?? 0),
                                 paymentDate: (string) ($data['payment_date'] ?? now()->toDateString()),
                                 notes: $data['notes'] ?? null,
+                                allowNegativeCash: (bool) ($data['confirm_negative_cash'] ?? false),
                             );
 
                             if (FinancialReceipt::attach($payment, $data)) {
@@ -367,6 +376,45 @@ class ExpenseFundingPaymentResource extends Resource
                         }
                     }),
             ]);
+    }
+
+    /**
+     * @return array<Callout|Checkbox>
+     */
+    private static function cashConfirmationFields(): array
+    {
+        $projectedCash = function (callable $get, ?ExpenseFundingPayment $record = null): float {
+            $netIncrease = round((float) ($get('amount') ?? 0) - (float) ($record?->amount ?? 0), 2);
+
+            return app(CashBalanceService::class)->getProjectedCashAfterFunding(max($netIncrease, 0));
+        };
+
+        return [
+            Callout::make('Proyección de caja')
+                ->key('cash_projection_alert')
+                ->status(fn (callable $get, ?ExpenseFundingPayment $record = null): ?string => $projectedCash($get, $record) < 0 ? 'warning' : null)
+                ->description(function (callable $get, ?ExpenseFundingPayment $record = null) use ($projectedCash): string {
+                    if ((float) ($get('amount') ?? 0) <= 0) {
+                        return 'Ingrese un monto para ver la proyección de caja.';
+                    }
+
+                    $cash = $projectedCash($get, $record);
+
+                    if ($cash < 0) {
+                        return 'ALERTA: La caja proyectada quedará negativa en $'.number_format(abs($cash), 0, ',', '.').'. Puede continuar confirmando la casilla.';
+                    }
+
+                    return 'Caja proyectada después del egreso: $'.number_format($cash, 0, ',', '.').'.';
+                }),
+            Checkbox::make('confirm_negative_cash')
+                ->label('Estoy seguro de continuar aunque la caja quede negativa')
+                ->inline(false)
+                ->accepted(fn (callable $get, ?ExpenseFundingPayment $record = null): bool => $projectedCash($get, $record) < 0)
+                ->visible(fn (callable $get, ?ExpenseFundingPayment $record = null): bool => $projectedCash($get, $record) < 0)
+                ->validationMessages([
+                    'accepted' => 'Debe confirmar explícitamente para guardar un egreso que deja caja negativa.',
+                ]),
+        ];
     }
 
     public static function getRelations(): array

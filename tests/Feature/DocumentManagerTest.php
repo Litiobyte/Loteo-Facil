@@ -25,6 +25,31 @@ class DocumentManagerTest extends TestCase
         $this->artisan('migrate:fresh');
     }
 
+    public function test_preview_opens_a_modal_in_editable_and_read_only_lists(): void
+    {
+        Storage::fake('documents');
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $owner = Propietario::factory()->create();
+        $type = DocumentType::create(['name' => 'Contrato']);
+        $type->modules()->create(['module_key' => 'acciones']);
+        $this->actingAs($admin);
+        $document = app(DocumentService::class)->upload(
+            $admin, $owner, $type, UploadedFile::fake()->createWithContent('contrato.pdf', "%PDF-1.4\nfile"),
+        );
+
+        foreach ([false, true] as $readOnly) {
+            $component = Livewire::test(DocumentManager::class, [
+                'entity' => $owner, 'moduleKey' => 'acciones', 'readOnly' => $readOnly,
+            ])->assertSee('wire:click="previewDocument('.$document->id.')"', false)
+                ->call('previewDocument', $document->id)
+                ->assertSet('preview.previewUrl', route('documents.file', [$document, 'preview']))
+                ->assertSee('<iframe', false)
+                ->assertSee('title="Vista previa de contrato.pdf"', false);
+            $component->assertDispatched('open-modal', id: 'document-preview-'.$component->instance()->getId());
+        }
+    }
+
     public function test_upload_list_download_preview_replace_and_delete(): void
     {
         Storage::fake('documents');

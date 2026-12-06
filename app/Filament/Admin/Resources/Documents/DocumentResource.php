@@ -28,11 +28,13 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
@@ -128,7 +130,20 @@ class DocumentResource extends Resource
                     }
                 })->deselectRecordsAfterCompletion(),
         ])->recordActions([
-            Action::make('preview')->label('Vista previa')->url(fn (Document $record): string => route('documents.file', [$record, 'preview']))->openUrlInNewTab()
+            Action::make('preview')->label('Vista previa')
+                ->modalHeading('Vista previa del documento')
+                ->modalWidth(Width::FiveExtraLarge)
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Cerrar')
+                ->modalContent(fn (Document $record): View => view('filament.documents.file-preview', [
+                    'preview' => [
+                        'name' => $record->original_name,
+                        'mime' => $record->mime_type,
+                        'size' => $record->file_size,
+                        'previewUrl' => route('documents.file', [$record, 'preview']),
+                        'downloadUrl' => route('documents.file', [$record, 'download']),
+                    ],
+                ]))
                 ->icon('heroicon-o-eye')->iconButton()->tooltip('Vista previa')
                 ->visible(fn (Document $record): bool => auth()->user()->can('view', $record)),
             Action::make('download')->label('Descargar')->url(fn (Document $record): string => route('documents.file', [$record, 'download']))

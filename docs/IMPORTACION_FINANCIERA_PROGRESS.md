@@ -9,6 +9,12 @@
 - Adaptado `ShareOpeningImportService` al enum instalado de Brick Math (`RoundingMode::Down`); se conserva la validación de precisión, sin redondear cantidades aceptadas ni cambiar reglas históricas.
 - Verificación SQLite: 152 pruebas / 1229 aserciones aprobadas, incluyendo `ShareOpeningImportTest`, administración y distribución por acciones, recursos Filament y detalle de cobros owner. Sin validación adicional de MySQL en este bloque.
 
+### Integración de bienvenida de cuentas nuevas — 2026-12-06
+
+- `OwnerImportAccountService` solicita una bienvenida únicamente para cuentas que crea, después de asignar rol y perfil; la notificación encolada espera el commit externo y se descarta al revertir. No se modifican las reglas de importación, la contraseña inicial ni las cuentas existentes.
+- El correo contiene un enlace temporal de un solo uso para establecer contraseña, nunca la contraseña inicial. Recuperación e invitación utilizan `User.email`; completar la recuperación limpia `must_change_password`.
+- Verificación SQLite: 47 pruebas / 312 aserciones aprobadas en `AuthenticationRecoveryTest`, `OwnerLoginTest`, `OwnerImportAccountsTest`, `UserManagementAuthorizationTest` y `SecondaryOwnerAccessTest`. Incluye commit/rollback, creación UI/importación, ambos paneles, no enumeración, expiración y reenvío autorizado. Sin verificación SMTP real ni MySQL en este bloque.
+
 ## Objetivo
 
 Módulo de importaciones financieras históricas para Loteo Fácil: incorporar gastos, cobros, recaudaciones y saldos iniciales desde planillas, libros de administración y sistemas anteriores, aun con información incompleta o inconsistente. Permite reconstruir o establecer obligaciones y saldos por propietario mediante importación idempotente, conciliación histórica auditada y protección de períodos cerrados, sin comprometer la integridad financiera (caja, balances, estados de cuenta, cierres).

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Notifications\WelcomeUser;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
@@ -26,6 +27,11 @@ class User extends Authenticatable implements FilamentUser
     use Notifiable;
 
     protected string $guard_name = 'web';
+
+    public function sendWelcomeNotification(): void
+    {
+        $this->notify(new WelcomeUser);
+    }
 
     public function propietario(): HasOne
     {

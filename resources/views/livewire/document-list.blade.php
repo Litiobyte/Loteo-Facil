@@ -22,7 +22,7 @@
                                 <td class="p-3">{{ $document->created_at?->format('d/m/Y') }}</td>
                                 <td class="p-3">
                                     <div class="flex flex-wrap gap-2">
-                                        <x-filament::button tag="a" href="{{ route('documents.file', [$document, 'preview']) }}" target="_blank" rel="noopener" color="gray" outlined icon="heroicon-o-eye" size="sm">Vista previa</x-filament::button>
+                                        <x-filament::button wire:click="previewDocument({{ $document->id }})" color="gray" outlined icon="heroicon-o-eye" size="sm">Vista previa</x-filament::button>
                                         <x-filament::button tag="a" href="{{ route('documents.file', [$document, 'download']) }}" color="gray" outlined icon="heroicon-o-arrow-down-tray" size="sm">Descargar</x-filament::button>
                                     </div>
                                 </td>
@@ -38,4 +38,10 @@
             {{ $documents->links() }}
         </div>
     </x-filament::section>
+    <x-filament::modal :id="'document-preview-'.$this->getId()" width="5xl">
+        <x-slot name="heading">Vista previa del documento</x-slot>
+        @if ($preview)
+            @include('filament.documents.file-preview', ['preview' => $preview])
+        @endif
+    </x-filament::modal>
 </div>

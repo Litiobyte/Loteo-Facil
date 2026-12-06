@@ -51,6 +51,14 @@
 - `Expense.expense_date` admite fecha futura SOLO si `parent_expense_id != null` (hijas de serie); la cabeza sigue con `<= today`.
 - Pendientes: verificar CHECK de MySQL en servidor real (tests corren en SQLite); `total_charges` del snapshot es métrica bruta (emisión + traspaso informativo); reintento de serie recurrente requiere `head_id`; fallo preexistente en `LoteMapActionsTest` (módulo mapas, ajeno).
 
+## Comunicaciones y acceso por correo (06-12-2026)
+
+- Motor: `app/Domain/Communications/Services/CommunicationService.php`, modelos `Communication`, `CommunicationRecipient`, `CommunicationRead`, job `SendCommunication` y `CommunicationMail`.
+- UI: `app/Filament/Admin/Resources/CommunicationResource.php` (borrador, revisión, publicación, recuperación e historial por destinatario) y `app/Filament/Owner/Resources/CommunicationResource.php` (scoped al propietario; lectura por usuario).
+- Tracking: `CommunicationPixelController`, ruta `communications.pixel`, token opaco por envío; no IP/UA. Apertura detectada no acredita lectura. Configuración de velocidad/retención en `config/communications.php`, purga `communications:prune-tracking`.
+- Autenticación: recuperación en ambos providers, `app/Filament/Auth/RequestPasswordReset.php` evita enumeración; `WelcomeUser` encolada después del commit desde creación real UI/importador; `ClearInitialPasswordRequirement` limpia la obligación al recuperar contraseña.
+- Tests enfocados: `CommunicationServiceTest`, `CommunicationUiTest`, `AuthenticationRecoveryTest`. Operación SMTP/worker y límites del tracking: sección Comunicaciones de `README.md`.
+
 ## Restricciones
 - Acciones/modalidad: configuración única de instalación `CommunitySetting` (id 1, default `lots`), auditoría `community_setting_revisions`, tenencias `ShareHolding` y movimientos inmutables `ShareMovement`. Reglas en `app/Domain/Owners/Services/{CommunitySettingsService,ShareHoldingService}.php`; sin multitenancy.
 - `ExpenseDistributionType` agrega `proportional_by_shares` y `proportional_by_equivalent_area`; `ExpenseDistributionService` extiende el motor actual con decimales exactos y mayor residuo, manteniendo cálculo histórico por lotes. `PartnerCharge.distribution_snapshot` congela bases. Equivalencia por adquisición, preservada en transferencias.

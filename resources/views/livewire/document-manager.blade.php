@@ -81,7 +81,7 @@
                         </div>
                         <div class="lf-doc-actions">
                             <x-filament::badge color="gray">{{ $document->mime_type }}</x-filament::badge>
-                            <x-filament::button tag="a" href="{{ route('documents.file', [$document, 'preview']) }}" target="_blank" rel="noopener" color="gray" outlined icon="heroicon-o-eye" size="sm">Vista previa</x-filament::button>
+                            <x-filament::button wire:click="previewDocument({{ $document->id }})" color="gray" outlined icon="heroicon-o-eye" size="sm">Vista previa</x-filament::button>
                             <x-filament::button tag="a" href="{{ route('documents.file', [$document, 'download']) }}" color="gray" outlined icon="heroicon-o-arrow-down-tray" size="sm">Descargar</x-filament::button>
                             @can('delete', $document)
                                 <x-filament::button color="danger" outlined icon="heroicon-o-trash" size="sm" wire:click="remove({{ $document->id }})" wire:confirm="¿Quitar este documento?">Quitar</x-filament::button>
@@ -106,6 +106,12 @@
             {{ $documents->links() }}
         </div>
     </x-filament::section>
+    <x-filament::modal :id="'document-preview-'.$this->getId()" width="5xl">
+        <x-slot name="heading">Vista previa del documento</x-slot>
+        @if ($preview)
+            @include('filament.documents.file-preview', ['preview' => $preview])
+        @endif
+    </x-filament::modal>
 </div>
 
 <style>

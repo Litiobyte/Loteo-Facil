@@ -14,10 +14,10 @@ use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -84,56 +84,58 @@ class FundingCollectionsRelationManager extends RelationManager
                             ->compact()
                             ->divided()
                             ->schema([
-                        Section::make('Datos del egreso')
-                            ->contained(false)
-                            ->compact()
-                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                            ->schema([
-                        DatePicker::make('payment_date')
-                            ->label('Fecha de egreso')
-                            ->required()
-                            ->native(false)
-                            ->displayFormat('d/m/Y')
-                            ->default(now()->toDateString())
-                            ->maxDate(now()),
-                        ChileanNumberInput::make('amount')
-                            ->label('Monto egreso')
-                            ->required()
-                            ->minValue(0.01)
-                            ->prefix('$'),
-                        Textarea::make('notes')
-                            ->label('Notas')
-                            ->rows(2),
-                        Placeholder::make('cash_projection_alert')
-                            ->label('Validación de caja')
-                            ->content(function (callable $get): string {
-                                $amount = round((float) ($get('amount') ?? 0), 2);
-                                $projectedCash = app(CashBalanceService::class)->getProjectedCashAfterFunding($amount);
+                                Section::make('Datos del egreso')
+                                    ->contained(false)
+                                    ->compact()
+                                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                    ->schema([
+                                        DatePicker::make('payment_date')
+                                            ->label('Fecha de egreso')
+                                            ->required()
+                                            ->native(false)
+                                            ->displayFormat('d/m/Y')
+                                            ->default(now()->toDateString())
+                                            ->maxDate(now()),
+                                        ChileanNumberInput::make('amount')
+                                            ->label('Monto egreso')
+                                            ->live(onBlur: true)
+                                            ->required()
+                                            ->minValue(0.01)
+                                            ->prefix('$'),
+                                        Textarea::make('notes')
+                                            ->label('Notas')
+                                            ->rows(2),
+                                        Callout::make('Validación de caja')
+                                            ->key('cash_projection_alert')
+                                            ->status(fn (callable $get): ?string => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0 ? 'warning' : null)
+                                            ->description(function (callable $get): string {
+                                                $amount = round((float) ($get('amount') ?? 0), 2);
+                                                $projectedCash = app(CashBalanceService::class)->getProjectedCashAfterFunding($amount);
 
-                                if ($amount <= 0) {
-                                    return 'Ingrese un monto para ver la proyección de caja.';
-                                }
+                                                if ($amount <= 0) {
+                                                    return 'Ingrese un monto para ver la proyección de caja.';
+                                                }
 
-                                if ($projectedCash < 0) {
-                                    return 'ALERTA: La caja proyectada quedará negativa en $'.number_format(abs($projectedCash), 0, ',', '.').'.';
-                                }
+                                                if ($projectedCash < 0) {
+                                                    return 'ALERTA: La caja proyectada quedará negativa en $'.number_format(abs($projectedCash), 0, ',', '.').'.';
+                                                }
 
-                                return 'Caja proyectada después del egreso: $'.number_format($projectedCash, 0, ',', '.').'.';
-                            }),
-                        Checkbox::make('confirm_negative_cash')
-                            ->label('Estoy seguro de continuar aunque la caja quede negativa')
-                            ->inline(false)
-                            ->accepted(fn (callable $get): bool => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0)
-                            ->visible(fn (callable $get): bool => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0)
-                            ->validationMessages([
-                                'accepted' => 'Debe confirmar explícitamente para registrar un egreso que deja caja negativa.',
-                            ]),
-                            ]),
-                        Section::make('Comprobante (opcional)')
-                            ->contained(false)
-                            ->compact()
-                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                            ->schema(FinancialReceipt::fields()),
+                                                return 'Caja proyectada después del egreso: $'.number_format($projectedCash, 0, ',', '.').'.';
+                                            }),
+                                        Checkbox::make('confirm_negative_cash')
+                                            ->label('Estoy seguro de continuar aunque la caja quede negativa')
+                                            ->inline(false)
+                                            ->accepted(fn (callable $get): bool => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0)
+                                            ->visible(fn (callable $get): bool => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0)
+                                            ->validationMessages([
+                                                'accepted' => 'Debe confirmar explícitamente para registrar un egreso que deja caja negativa.',
+                                            ]),
+                                    ]),
+                                Section::make('Comprobante (opcional)')
+                                    ->contained(false)
+                                    ->compact()
+                                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                                    ->schema(FinancialReceipt::fields()),
                             ]),
                     ])
                     ->using(function (array $data): ExpenseFundingPayment {
@@ -174,15 +176,17 @@ class FundingCollectionsRelationManager extends RelationManager
                             ->maxDate(now()),
                         ChileanNumberInput::make('amount')
                             ->label('Monto egreso')
+                            ->live(onBlur: true)
                             ->required()
                             ->minValue(0.01)
                             ->prefix('$'),
                         Textarea::make('notes')
                             ->label('Notas')
                             ->rows(2),
-                        Placeholder::make('cash_projection_alert')
-                            ->label('Validación de caja')
-                            ->content(function (callable $get): string {
+                        Callout::make('Validación de caja')
+                            ->key('cash_projection_alert')
+                            ->status(fn (callable $get): ?string => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0 ? 'warning' : null)
+                            ->description(function (callable $get): string {
                                 $amount = round((float) ($get('amount') ?? 0), 2);
                                 $projectedCash = app(CashBalanceService::class)->getProjectedCashAfterFunding($amount);
 

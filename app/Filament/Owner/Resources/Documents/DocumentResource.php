@@ -12,10 +12,12 @@ use App\Models\DocumentCategory;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Resources\Resource;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
@@ -57,7 +59,21 @@ class DocumentResource extends Resource
         ])->filters([
             SelectFilter::make('document_category_id')->label('Categoría')->options(fn (): array => DocumentCategory::options()),
         ])->recordActions([
-            Action::make('preview')->label('Vista previa')->url(fn (Document $record): string => route('documents.file', [$record, 'preview']))->openUrlInNewTab(),
+            Action::make('preview')->label('Vista previa')
+                ->modalHeading('Vista previa del documento')
+                ->modalWidth(Width::FiveExtraLarge)
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Cerrar')
+                ->modalContent(fn (Document $record): View => view('filament.documents.file-preview', [
+                    'preview' => [
+                        'name' => $record->original_name,
+                        'mime' => $record->mime_type,
+                        'size' => $record->file_size,
+                        'previewUrl' => route('documents.file', [$record, 'preview']),
+                        'downloadUrl' => route('documents.file', [$record, 'download']),
+                    ],
+                ]))
+                ->visible(fn (Document $record): bool => auth()->user()->can('view', $record)),
             Action::make('download')->label('Descargar')->url(fn (Document $record): string => route('documents.file', [$record, 'download'])),
             Action::make('origin')->label('Ir al pago')
                 ->url(fn (Document $record): ?string => self::originUrl($record))

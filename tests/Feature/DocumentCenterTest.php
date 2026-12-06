@@ -31,6 +31,41 @@ class DocumentCenterTest extends TestCase
         $this->artisan('migrate:fresh');
     }
 
+    public function test_admin_and_owner_preview_files_inside_a_modal(): void
+    {
+        Storage::fake('documents');
+        Role::findOrCreate('admin', 'web');
+        Role::findOrCreate('propietario', 'web');
+        $admin = User::factory()->create()->assignRole('admin');
+        $owner = Propietario::factory()->create();
+        $owner->user->assignRole('propietario');
+        $type = DocumentType::create(['name' => 'Acta', 'default_visibility' => 'community']);
+        $type->modules()->create(['module_key' => 'comunidad']);
+        $pdf = app(DocumentService::class)->upload(
+            $admin, CommunitySetting::current(), $type, UploadedFile::fake()->createWithContent('acta.pdf', "%PDF-1.4\nfile"),
+        );
+        $image = app(DocumentService::class)->upload(
+            $admin, CommunitySetting::current(), $type, UploadedFile::fake()->image('plano.png'),
+        );
+
+        foreach (['admin' => [$admin, ManageDocuments::class], 'owner' => [$owner->user, OwnerDocuments::class]] as $panel => [$user, $pageClass]) {
+            $this->actingAs($user);
+            Filament::setCurrentPanel(Filament::getPanel($panel));
+            foreach ([$pdf, $image] as $document) {
+                $page = Livewire::test($pageClass)->mountTableAction('preview', $document);
+                $action = $page->instance()->getMountedAction();
+                $this->assertNotNull($action);
+                $this->assertNull($action->getUrl());
+                $this->assertSame('Vista previa del documento', $action->getModalHeading());
+                $this->assertNull($action->getModalSubmitAction());
+                $html = $action->getModalContent()->render();
+                $this->assertStringContainsString($document->mime_type === 'application/pdf' ? '<iframe' : '<img', $html);
+                $this->assertStringContainsString(route('documents.file', [$document, 'preview']), $html);
+                $this->assertStringContainsString(route('documents.file', [$document, 'download']), $html);
+            }
+        }
+    }
+
     public function test_admin_upload_modal_uses_spanish_labels_and_native_multiple_upload(): void
     {
         Role::findOrCreate('admin', 'web');
