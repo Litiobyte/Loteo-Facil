@@ -38,6 +38,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -606,12 +607,14 @@ class ExpenseResource extends Resource
                                         ->schema([
                                             ChileanNumberInput::make('amount')
                                                 ->label('Monto a pagar desde caja')
+                                                ->live(onBlur: true)
                                                 ->required()
                                                 ->minValue(0.01)
                                                 ->prefix('$'),
-                                            Placeholder::make('cash_projection_alert')
-                                                ->label('Validación de caja')
-                                                ->content(function (callable $get): string {
+                                            Callout::make('Validación de caja')
+                                                ->key('cash_projection_alert')
+                                                ->status(fn (callable $get): ?string => app(CashBalanceService::class)->getProjectedCashAfterFunding((float) ($get('amount') ?? 0)) < 0 ? 'warning' : null)
+                                                ->description(function (callable $get): string {
                                                     $amount = round((float) ($get('amount') ?? 0), 2);
                                                     $projectedCash = app(CashBalanceService::class)->getProjectedCashAfterFunding($amount);
 
