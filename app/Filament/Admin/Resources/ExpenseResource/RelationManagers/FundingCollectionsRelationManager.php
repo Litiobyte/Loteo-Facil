@@ -5,6 +5,7 @@ namespace App\Filament\Admin\Resources\ExpenseResource\RelationManagers;
 use App\Domain\Balances\Services\CashBalanceService;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ExpenseFundingPaymentService;
+use App\Filament\Admin\Resources\ExpenseFundingPayments\ExpenseFundingPaymentResource;
 use App\Filament\Forms\ChileanNumberInput;
 use App\Filament\Forms\FinancialReceipt;
 use App\Models\ExpenseFundingPayment;
@@ -165,6 +166,7 @@ class FundingCollectionsRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
+                ExpenseFundingPaymentResource::deleteVoidedAction(),
                 EditAction::make()
                     ->visible(fn (ExpenseFundingPayment $record): bool => ! $record->is_void)
                     ->form([

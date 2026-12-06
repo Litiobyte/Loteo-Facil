@@ -16,6 +16,7 @@ use App\Support\AdminTableColumns;
 use BackedEnum;
 use DomainException;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
@@ -214,6 +215,7 @@ class ExpenseFundingPaymentResource extends Resource
             ])
             ->recordActions([
                 ViewAction::make(),
+                static::deleteVoidedAction(),
                 Action::make('edit_outflow')
                     ->label('Editar egreso')
                     ->icon('heroicon-o-pencil-square')
@@ -458,7 +460,34 @@ class ExpenseFundingPaymentResource extends Resource
 
     public static function canDelete(Model $record): bool
     {
-        return false;
+        return auth()->user()?->hasRole('super_admin')
+            && $record instanceof ExpenseFundingPayment
+            && $record->is_void;
+    }
+
+    public static function deleteVoidedAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->label('Eliminar egreso')
+            ->visible(fn (ExpenseFundingPayment $record): bool => static::canDelete($record))
+            ->authorize(fn (ExpenseFundingPayment $record): bool => static::canDelete($record))
+            ->requiresConfirmation()
+            ->modalHeading('Eliminar egreso anulado')
+            ->modalDescription('Esta acción eliminará definitivamente el egreso anulado. Sus adjuntos exclusivos, incluidos los archivos físicos, se eliminarán definitivamente mediante la cola de trabajos. Los documentos compartidos solo se desvincularán. Esta operación no se puede deshacer.')
+            ->successNotificationTitle('Egreso eliminado correctamente')
+            ->using(function (ExpenseFundingPayment $record): bool {
+                try {
+                    return app(ExpenseFundingPaymentService::class)->delete($record);
+                } catch (DomainException|ValidationException $exception) {
+                    Notification::make()
+                        ->title('No se pudo eliminar el egreso')
+                        ->body($exception->getMessage())
+                        ->danger()
+                        ->send();
+
+                    return false;
+                }
+            });
     }
 
     /**
