@@ -21,6 +21,7 @@ use App\Filament\Admin\Resources\ShareHoldingResource;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Collection;
+use App\Models\ExpenseFundingPayment;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
@@ -227,7 +228,21 @@ class FilamentAdminTableDefaultsTest extends TestCase
     public function test_protected_tables_do_not_offer_bulk_deletion(): void
     {
         foreach ([ManageShareHoldings::class, ManageCommunitySettings::class, ListPartnerCharges::class, ListExpenseFundingPayments::class] as $page) {
-            Livewire::test($page)->assertTableBulkActionDoesNotExist('delete');
+            $table = Livewire::test($page)->instance()->getTable();
+
+            $this->assertNull($table->getBulkAction('delete'), "{$page} no debe ofrecer eliminación masiva.");
         }
+    }
+
+    public function test_super_admin_egress_deletion_is_individual_not_bulk(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $this->actingAs(User::factory()->create()->assignRole('super_admin'));
+        $payment = ExpenseFundingPayment::factory()->voided()->create();
+
+        $page = Livewire::test(ListExpenseFundingPayments::class)
+            ->assertTableActionVisible('delete', $payment);
+
+        $this->assertNull($page->instance()->getTable()->getBulkAction('delete'));
     }
 }

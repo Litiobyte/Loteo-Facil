@@ -21,8 +21,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use LogicException;
+use RuntimeException;
 use Throwable;
 
 class DocumentService
@@ -144,6 +146,33 @@ class DocumentService
                 throw ValidationException::withMessages(['document' => 'No se puede desvincular un documento comunitario con múltiples relaciones.']);
             }
             $link->delete();
+        });
+    }
+
+    public function purgeDetachedDocument(int $documentId): void
+    {
+        if (DB::transactionLevel() !== 0) {
+            throw new LogicException('La purga física solo se puede ejecutar después del commit.');
+        }
+
+        DB::transaction(function () use ($documentId): void {
+            $document = Document::withTrashed()->whereKey($documentId)->lockForUpdate()->first();
+
+            if ($document === null || ! $document->trashed() || $document->links()->exists()) {
+                return;
+            }
+
+            if ($document->disk !== 'documents') {
+                throw new LogicException('Disco documental inválido.');
+            }
+
+            $this->storage->delete($document->file_path);
+
+            if (Storage::disk('documents')->exists($document->file_path)) {
+                throw new RuntimeException('No se pudo eliminar el archivo físico del adjunto.');
+            }
+
+            $document->forceDelete();
         });
     }
 
