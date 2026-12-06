@@ -43,6 +43,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->maxContentWidth(Width::Full)
+            ->globalSearch(false)
             ->login()
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->renderHook(
@@ -103,10 +104,10 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Finanzas'),
                 NavigationGroup::make('Loteo'),
                 NavigationGroup::make('Comunicaciones'),
-                NavigationGroup::make('Importaciones'),
                 NavigationGroup::make('Archivos'),
                 NavigationGroup::make('Administración'),
-                NavigationGroup::make('Configuración'),
+                NavigationGroup::make('Configuración')->collapsed(),
+                NavigationGroup::make('Importaciones')->collapsed(),
             ])
             ->middleware([
                 EncryptCookies::class,

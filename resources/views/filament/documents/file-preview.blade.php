@@ -7,9 +7,9 @@
         </div>
     </div>
     @if ($preview['mime'] === 'application/pdf')
-        <iframe src="{{ $preview['previewUrl'] }}" title="Vista previa de {{ $preview['name'] }}"></iframe>
+        <iframe src="{{ $preview['previewUrl'] }}" title="Vista previa de {{ $preview['name'] }}" style="width: 100%; height: 65vh; border: 0;"></iframe>
     @elseif (in_array($preview['mime'], ['image/jpeg', 'image/png', 'image/webp'], true))
-        <img src="{{ $preview['previewUrl'] }}" alt="{{ $preview['name'] }}" />
+        <img src="{{ $preview['previewUrl'] }}" alt="{{ $preview['name'] }}" style="width: 100%; max-height: 65vh; object-fit: contain;" />
     @else
         <p>Este formato no tiene vista previa integrada. Descarga el archivo para abrirlo en una aplicación compatible.</p>
     @endif

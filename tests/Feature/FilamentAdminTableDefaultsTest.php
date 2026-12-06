@@ -53,7 +53,12 @@ class FilamentAdminTableDefaultsTest extends TestCase
         $this->assertSame(Width::Full, Filament::getPanel('admin')->getMaxContentWidth());
     }
 
-    public function test_configuration_navigation_is_last_and_contains_settings_in_order(): void
+    public function test_admin_panel_disables_global_search(): void
+    {
+        $this->assertNull(Filament::getPanel('admin')->getGlobalSearchProvider());
+    }
+
+    public function test_imports_navigation_is_last_and_settings_remain_in_order(): void
     {
         $groups = collect(Filament::getPanel('admin')->getNavigation())->values();
 
@@ -61,12 +66,16 @@ class FilamentAdminTableDefaultsTest extends TestCase
             'Finanzas',
             'Loteo',
             'Comunicaciones',
-            'Importaciones',
             'Archivos',
             'Configuración',
+            'Importaciones',
         ], $groups->map(fn ($group): ?string => $group->getLabel())->filter()->values()->all());
 
-        $items = collect($groups->last()->getItems())->values();
+        $this->assertTrue($groups->last()->isCollapsed());
+        $configurationGroup = $groups->first(fn ($group): bool => $group->getLabel() === 'Configuración');
+        $this->assertTrue($configurationGroup->isCollapsed());
+
+        $items = collect($configurationGroup->getItems())->values();
 
         $this->assertSame([
             'Categorías de archivos',
@@ -149,9 +158,9 @@ class FilamentAdminTableDefaultsTest extends TestCase
         ], 'Prueba navegación', auth()->user());
 
         $groups = collect(Filament::getPanel('admin')->getNavigation());
-        $this->assertSame(['Finanzas', 'Loteo', 'Comunicaciones', 'Importaciones', 'Archivos', 'Administración', 'Configuración'],
+        $this->assertSame(['Finanzas', 'Loteo', 'Comunicaciones', 'Archivos', 'Administración', 'Configuración', 'Importaciones'],
             collect(Filament::getPanel('admin')->getNavigationGroups())->map(fn ($group): ?string => $group->getLabel())->values()->all());
-        $this->assertSame(['Finanzas', 'Comunicaciones', 'Importaciones', 'Archivos', 'Configuración'],
+        $this->assertSame(['Finanzas', 'Comunicaciones', 'Archivos', 'Configuración', 'Importaciones'],
             $groups->map(fn ($group): ?string => $group->getLabel())->filter()->values()->all());
         $rootItems = collect($groups->first(fn ($group): bool => $group->getLabel() === null)->getItems())->values();
         $usersIndex = $rootItems->search(fn ($item): bool => $item->getUrl() === UserResource::getUrl());
