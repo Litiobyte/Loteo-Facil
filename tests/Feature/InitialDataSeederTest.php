@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Domain\Maps\Services\MapPersistenceService;
+use App\Domain\Users\Services\UserRoleAssignmentService;
 use App\Models\ExpenseCategory;
 use App\Models\Lote;
 use App\Models\Propietario;
+use App\Models\User;
+use Database\Seeders\CleanInstallSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -13,6 +16,29 @@ use Tests\TestCase;
 class InitialDataSeederTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_clean_install_creates_roles_and_allows_assigning_admin_without_demo_data(): void
+    {
+        $this->seed(CleanInstallSeeder::class);
+        $this->seed(CleanInstallSeeder::class);
+
+        foreach (['super_admin', 'admin', 'propietario'] as $role) {
+            $this->assertDatabaseHas('roles', ['name' => $role, 'guard_name' => 'web']);
+        }
+
+        $this->assertDatabaseCount('roles', 3);
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('lotes', 0);
+        $this->assertDatabaseCount('propietarios', 0);
+        $this->assertDatabaseCount('expenses', 0);
+
+        $actor = User::query()->where('email', 'superadmin@loteofacil.cl')->sole();
+        $target = User::factory()->create();
+
+        app(UserRoleAssignmentService::class)->assignRole($actor, $target, 'admin');
+
+        $this->assertTrue($target->fresh()->hasRole('admin', 'web'));
+    }
 
     public function test_seeders_generate_lote_prefix_60_lotes_and_45_propietarios(): void
     {

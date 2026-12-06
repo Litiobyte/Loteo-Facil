@@ -17,6 +17,7 @@ class CleanInstallSeeder extends Seeder
     public function run(): void
     {
         Role::findOrCreate('super_admin', 'web');
+        Role::findOrCreate('admin', 'web');
         Role::findOrCreate('propietario', 'web');
 
         $this->call(RegionSeeder::class);
