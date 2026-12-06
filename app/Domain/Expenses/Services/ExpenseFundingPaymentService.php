@@ -3,10 +3,16 @@
 namespace App\Domain\Expenses\Services;
 
 use App\Domain\Balances\Services\CashBalanceService;
+use App\Domain\Documents\Services\DocumentService;
 use App\Domain\Expenses\Enums\ExpenseStatus;
+use App\Jobs\PurgeDetachedDocument;
+use App\Models\Document;
+use App\Models\Documentable;
 use App\Models\Expense;
 use App\Models\ExpenseFundingPayment;
 use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -163,6 +169,47 @@ class ExpenseFundingPaymentService
             $this->refreshExpenseFundingStatus($expense);
 
             return $lockedCollection->fresh() ?? $lockedCollection;
+        });
+    }
+
+    public function delete(ExpenseFundingPayment $payment): bool
+    {
+        if (! auth()->user()?->hasRole('super_admin')) {
+            throw new AuthorizationException('Solo el super administrador puede eliminar egresos anulados.');
+        }
+
+        return DB::transaction(function () use ($payment): bool {
+            $lockedPayment = ExpenseFundingPayment::query()->lockForUpdate()->findOrFail($payment->id);
+
+            if (! $lockedPayment->is_void) {
+                throw new DomainException('Debe anular el egreso antes de eliminarlo.');
+            }
+
+            $documents = Document::withTrashed()
+                ->whereHas('links', fn (Builder $query): Builder => $query
+                    ->where('documentable_type', $lockedPayment->getMorphClass())
+                    ->where('documentable_id', $lockedPayment->id))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($documents as $document) {
+                if (! $document->trashed()) {
+                    app(DocumentService::class)->unlink(auth()->user(), $document, $lockedPayment);
+                    $document->refresh();
+                }
+
+                if ($document->trashed()) {
+                    PurgeDetachedDocument::dispatch($document->id);
+                }
+            }
+
+            Documentable::query()
+                ->where('documentable_type', $lockedPayment->getMorphClass())
+                ->where('documentable_id', $lockedPayment->id)
+                ->delete();
+
+            return (bool) $lockedPayment->delete();
         });
     }
 

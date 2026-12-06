@@ -14,6 +14,9 @@ class ViewExpenseFundingPayment extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return [];
+        return [
+            ExpenseFundingPaymentResource::deleteVoidedAction()
+                ->successRedirectUrl(ExpenseFundingPaymentResource::getUrl()),
+        ];
     }
 }
