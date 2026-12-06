@@ -84,6 +84,7 @@ class OwnerImportAccountService
             $propietario = Propietario::query()->create($this->ownerAttributes($data) + ['user_id' => $user->id]);
             Validator::make(['propietario_id' => $propietario->id], ['propietario_id' => ['required', 'integer', 'exists:propietarios,id']])->validate();
             $this->assertRoles($user);
+            $user->sendWelcomeNotification();
 
             return [$user, $propietario, $password];
         });

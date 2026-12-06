@@ -206,12 +206,13 @@ class PropietarioResource extends Resource
                 DeleteAction::make()
                     ->requiresConfirmation()
                     ->modalHeading('Eliminar propietario')
-                    ->modalDescription('Esta accion eliminara el registro del propietario. No elimina al usuario.'),
+                    ->modalDescription('Se eliminará el propietario y su historial de destinatarios, aperturas y lecturas de comunicaciones. No elimina al usuario ni los comunicados de otros propietarios. Se mantienen las restricciones financieras.'),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->requiresConfirmation(),
+                        ->requiresConfirmation()
+                        ->modalDescription('Se eliminarán los propietarios seleccionados y sus destinatarios, aperturas y lecturas de comunicaciones. No elimina a sus usuarios ni los comunicados. Se mantienen las restricciones financieras.'),
                 ]),
             ]);
     }

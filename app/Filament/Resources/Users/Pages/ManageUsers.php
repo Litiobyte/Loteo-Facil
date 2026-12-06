@@ -46,10 +46,12 @@ class ManageUsers extends ManageRecords
                             'name' => $data['name'],
                             'email' => $data['email'],
                             'password' => $data['password'],
+                            'must_change_password' => true,
                         ]);
 
                         $roleService->assignRole($actor, $user, $role);
                         $user->forceFill(['secondary_propietario_id' => $secondaryOwnerId ?: null])->save();
+                        $user->sendWelcomeNotification();
 
                         return $user;
                     });

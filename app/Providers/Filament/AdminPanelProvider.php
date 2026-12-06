@@ -13,6 +13,8 @@ use App\Filament\Admin\Widgets\OwnersOnTimeStatWidget;
 use App\Filament\Admin\Widgets\PendingPortfolioStatWidget;
 use App\Filament\Admin\Widgets\TopDelinquentOwnersWidget;
 use App\Filament\Admin\Widgets\TotalOwnersStatWidget;
+use App\Filament\Auth\RequestPasswordReset;
+use App\Filament\Auth\ResetPassword;
 use App\Models\CommunitySetting;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -42,6 +44,7 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->maxContentWidth(Width::Full)
             ->login()
+            ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->renderHook(
                 PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
                 fn (): string => view('filament.auth.switch-login-link', [
@@ -99,6 +102,7 @@ class AdminPanelProvider extends PanelProvider
             ->navigationGroups([
                 NavigationGroup::make('Finanzas'),
                 NavigationGroup::make('Loteo'),
+                NavigationGroup::make('Comunicaciones'),
                 NavigationGroup::make('Importaciones'),
                 NavigationGroup::make('Archivos'),
                 NavigationGroup::make('Administración'),

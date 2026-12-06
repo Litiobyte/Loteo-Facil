@@ -7,6 +7,7 @@ use App\Domain\Owners\Services\ShareHoldingService;
 use App\Filament\Admin\Resources\AccountingPeriods\Pages\ListAccountingPeriods;
 use App\Filament\Admin\Resources\CollectionResource;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ListCollections;
+use App\Filament\Admin\Resources\CommunicationResource\Pages\ManageCommunications;
 use App\Filament\Admin\Resources\CommunitySettingResource;
 use App\Filament\Admin\Resources\CommunitySettingResource\Pages\ManageCommunitySettings;
 use App\Filament\Admin\Resources\DocumentCategories\DocumentCategoryResource;
@@ -59,6 +60,7 @@ class FilamentAdminTableDefaultsTest extends TestCase
         $this->assertSame([
             'Finanzas',
             'Loteo',
+            'Comunicaciones',
             'Importaciones',
             'Archivos',
             'Configuración',
@@ -86,6 +88,7 @@ class FilamentAdminTableDefaultsTest extends TestCase
     {
         foreach ([
             ManageShareHoldings::class,
+            ManageCommunications::class,
             ManageCommunitySettings::class,
             ListPartnerCharges::class,
             ListCollections::class,
@@ -146,9 +149,9 @@ class FilamentAdminTableDefaultsTest extends TestCase
         ], 'Prueba navegación', auth()->user());
 
         $groups = collect(Filament::getPanel('admin')->getNavigation());
-        $this->assertSame(['Finanzas', 'Loteo', 'Importaciones', 'Archivos', 'Administración', 'Configuración'],
+        $this->assertSame(['Finanzas', 'Loteo', 'Comunicaciones', 'Importaciones', 'Archivos', 'Administración', 'Configuración'],
             collect(Filament::getPanel('admin')->getNavigationGroups())->map(fn ($group): ?string => $group->getLabel())->values()->all());
-        $this->assertSame(['Finanzas', 'Importaciones', 'Archivos', 'Configuración'],
+        $this->assertSame(['Finanzas', 'Comunicaciones', 'Importaciones', 'Archivos', 'Configuración'],
             $groups->map(fn ($group): ?string => $group->getLabel())->filter()->values()->all());
         $rootItems = collect($groups->first(fn ($group): bool => $group->getLabel() === null)->getItems())->values();
         $usersIndex = $rootItems->search(fn ($item): bool => $item->getUrl() === UserResource::getUrl());

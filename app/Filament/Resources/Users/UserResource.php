@@ -8,6 +8,7 @@ use App\Models\Propietario;
 use App\Models\User;
 use App\Support\AdminTableColumns;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -23,6 +24,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class UserResource extends Resource
@@ -115,6 +117,17 @@ class UserResource extends Resource
                     ->preload(),
             ])
             ->recordActions([
+                Action::make('resendInvitation')
+                    ->label('Reenviar invitación')
+                    ->requiresConfirmation()
+                    ->visible(fn (User $record): bool => $record->must_change_password && Gate::allows('update', $record))
+                    ->action(function (User $record): void {
+                        Gate::authorize('update', $record);
+                        if ($record->must_change_password) {
+                            $record->sendWelcomeNotification();
+                        }
+                    })
+                    ->successNotificationTitle('Invitación encolada'),
                 EditAction::make()
                     ->mutateRecordDataUsing(function (array $data, User $record): array {
                         $data['role'] = $record->getRoleNames()->first();

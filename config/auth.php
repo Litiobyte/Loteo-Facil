@@ -99,6 +99,12 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+        'invitations' => [
+            'provider' => 'users',
+            'table' => 'invitation_password_reset_tokens',
+            'expire' => 2880,
+            'throttle' => 60,
+        ],
     ],
 
     /*
