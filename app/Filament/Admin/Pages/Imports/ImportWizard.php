@@ -18,6 +18,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Livewire\Attributes\Locked;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\Response;
@@ -101,6 +102,19 @@ abstract class ImportWizard extends Page
         abort_unless($import->type === $this->importType(), 403);
 
         return $import;
+    }
+
+    public function removeFile(): void
+    {
+        abort_unless(static::canAccess() && $this->step === 1, 403);
+
+        if ($this->file instanceof TemporaryUploadedFile) {
+            $this->_removeUpload('file', $this->file->getFilename());
+        }
+
+        $this->file = null;
+        $this->resetValidation('file');
+        $this->dispatch('import-file-cleared');
     }
 
     public function uploadFile(): void

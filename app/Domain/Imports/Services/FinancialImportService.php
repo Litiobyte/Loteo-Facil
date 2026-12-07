@@ -26,9 +26,9 @@ class FinancialImportService
         private readonly HistoricalOpeningService $openings,
         private readonly HistoricalAdjustmentService $adjustments,
         private readonly FinancialExpenseImportService $expenses,
-        private readonly FinancialChargeImportService $charges,
         private readonly FinancialCollectionImportService $collections,
         private readonly FinancialOpeningImportService $initialOpenings,
+        private readonly FinancialFundingPaymentImportService $fundingPayments,
     ) {}
 
     /**
@@ -70,11 +70,12 @@ class FinancialImportService
                 $dates = [];
                 foreach ($inspection['rows'] as $row) {
                     $dates[] = $row['data']['effective_date'];
+                    if (($row['data']['movement_type'] ?? null) === 'expense_funding_payment'
+                        && ($row['data']['legacy_funding_date'] ?? null) !== null) {
+                        $dates[] = $row['data']['legacy_funding_date'];
+                    }
                     if (($row['data']['movement_type'] ?? null) === 'expense' && $row['data']['mode'] !== 'register_only') {
                         $dates[] = $row['data']['charge_date'];
-                    }
-                    if (($row['data']['movement_type'] ?? null) === 'expense_charge' && $row['data']['mode'] === 'backing') {
-                        $dates[] = $row['data']['origin_date'];
                     }
                 }
                 $dates = array_unique($dates);
@@ -95,30 +96,34 @@ class FinancialImportService
                     ])->lockForUpdate()->first();
                     if ($identity) {
                         if ($data['movement_type'] === 'expense') {
+                            if ($this->expenses->recreateIfOrphaned($identity, $data, $actor, (string) $batch->community_setting_id)) {
+                                $results[] = $this->result($row, 'created', 'Gasto recreado; vínculo de identidad externa reparado.');
+
+                                continue;
+                            }
                             $this->expenses->validateExisting($identity, $data, (string) $batch->community_setting_id);
-                        } elseif ($data['movement_type'] === 'expense_charge') {
-                            $charge = $this->charges->validateExisting($identity, $data, (string) $batch->community_setting_id);
                         } elseif ($data['movement_type'] === 'collection') {
                             $this->collections->validateExisting($identity, $data);
                         } elseif ($data['movement_type'] === 'initial_opening') {
                             $this->initialOpenings->validateExisting($identity, $data);
+                        } elseif ($data['movement_type'] === 'expense_funding_payment') {
+                            $this->fundingPayments->validateExisting($identity, $data);
                         } else {
                             $this->validateExistingIdentity($identity, $data);
                         }
-                        $warning = isset($charge) && $data['movement_type'] === 'expense_charge' ? $this->charges->warning($charge, $data) : '';
-                        $results[] = $this->result($row, 'skipped', trim('Identidad externa existente. '.$warning));
+                        $results[] = $this->result($row, 'skipped', 'Identidad externa existente.');
 
                         continue;
                     }
 
                     if ($data['movement_type'] === 'expense') {
                         $movement = $this->expenses->create($data, $actor, (string) $batch->community_setting_id);
-                    } elseif ($data['movement_type'] === 'expense_charge') {
-                        $movement = $this->charges->create($data, $actor, (string) $batch->community_setting_id);
                     } elseif ($data['movement_type'] === 'collection') {
                         $movement = $this->collections->create($data, $actor, (string) $batch->community_setting_id);
                     } elseif ($data['movement_type'] === 'initial_opening') {
                         $movement = $this->initialOpenings->create($data, $actor);
+                    } elseif ($data['movement_type'] === 'expense_funding_payment') {
+                        $movement = $this->fundingPayments->create($data, $actor, (string) $batch->community_setting_id);
                     } else {
                         $owner = Propietario::query()->findOrFail($data['propietario_id']);
                         $metadata = ['source' => $data['source'], 'reference' => $data['reference'] ?? null, 'observations' => $data['observations'] ?? null, 'from_import' => true];
@@ -131,7 +136,7 @@ class FinancialImportService
 
                         continue;
                     }
-                    if (! in_array($data['movement_type'], ['expense', 'expense_charge', 'collection'], true)) {
+                    if (! in_array($data['movement_type'], ['expense', 'collection'], true)) {
                         HistoricalExternalIdentity::query()->create([
                             'community_scope' => (string) $batch->community_setting_id,
                             'source' => $data['source'],
@@ -141,8 +146,7 @@ class FinancialImportService
                             'identifiable_id' => $movement->getKey(),
                         ]);
                     }
-                    $warning = $data['movement_type'] === 'expense_charge' ? $this->charges->warning($movement, $data) : '';
-                    $results[] = $this->result($row, 'created', trim('Movimiento registrado. '.$warning));
+                    $results[] = $this->result($row, 'created', 'Movimiento registrado.');
                 }
 
                 foreach ($results as $result) {
@@ -164,7 +168,7 @@ class FinancialImportService
             $rollbackMessage = 'Se revirtió el lote completo por la fila '.($failedPreview['number'] ?? $failedRow).': '.$message;
             $rows = array_map(fn (array $row): array => $this->result(
                 $row,
-                $row['row_id'] === $failedRow && in_array(($row['data']['movement_type'] ?? null), ['expense', 'expense_charge', 'collection', 'initial_opening'], true) && str_contains(mb_strtolower($message), 'identidad') ? 'conflict' : 'failed',
+                $row['row_id'] === $failedRow && in_array(($row['data']['movement_type'] ?? null), ['expense', 'collection', 'initial_opening', 'expense_funding_payment'], true) && str_contains(mb_strtolower($message), 'identidad') ? 'conflict' : 'failed',
                 $row['row_id'] === $failedRow ? $message : $rollbackMessage,
             ), $preview['rows']);
 
@@ -225,6 +229,21 @@ class FinancialImportService
         foreach ($rows as $row) {
             $data = $row->data ?? [];
             try {
+                if (($data['movement_type'] ?? null) === 'expense_funding_payment') {
+                    $data = $this->fundingPayments->normalize($data);
+                    $this->guard->validate($data['effective_date']);
+                    if ($data['legacy_funding_date'] !== null) {
+                        $this->guard->validate($data['legacy_funding_date']);
+                    }
+                    $key = json_encode([$data['source'], $data['movement_type'], $data['external_id']], JSON_THROW_ON_ERROR);
+                    if (isset($keys[$key])) {
+                        throw new DomainException('Identidad externa duplicada en el lote.');
+                    }
+                    $keys[$key] = true;
+                    $result[] = ['row_id' => $row->id, 'number' => $row->number, 'status' => 'ready', 'message' => '', 'data' => $data, 'source_hash' => $this->sourceHash($row->data)];
+
+                    continue;
+                }
                 if (($data['movement_type'] ?? null) === 'initial_opening') {
                     $data = $this->initialOpenings->normalize($data);
                     $this->guard->validate($data['effective_date']);
@@ -241,21 +260,6 @@ class FinancialImportService
                     $data = $this->collections->normalize($data);
                     $this->guard->validate($data['effective_date']);
                     $key = json_encode([$data['source'], 'collection', $data['external_id']], JSON_THROW_ON_ERROR);
-                    if (isset($keys[$key])) {
-                        throw new DomainException('Identidad externa duplicada en el lote.');
-                    }
-                    $keys[$key] = true;
-                    $result[] = ['row_id' => $row->id, 'number' => $row->number, 'status' => 'ready', 'message' => '', 'data' => $data, 'source_hash' => $this->sourceHash($row->data)];
-
-                    continue;
-                }
-                if (($data['movement_type'] ?? null) === 'expense_charge') {
-                    $data = $this->charges->normalize($data);
-                    $this->guard->validate($data['effective_date']);
-                    if ($data['mode'] === 'backing') {
-                        $this->guard->validate($data['origin_date']);
-                    }
-                    $key = json_encode([$data['source'], 'expense_charge', $data['external_id']], JSON_THROW_ON_ERROR);
                     if (isset($keys[$key])) {
                         throw new DomainException('Identidad externa duplicada en el lote.');
                     }

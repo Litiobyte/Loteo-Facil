@@ -9,7 +9,6 @@ use App\Filament\Admin\Pages\Imports\ImportFinancial;
 use App\Filament\Admin\Pages\Imports\ImportHistory;
 use App\Models\Collection;
 use App\Models\DataImport;
-use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\HistoricalExternalIdentity;
 use App\Models\Lote;
@@ -20,6 +19,7 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -260,99 +260,42 @@ class FinancialImportUiTest extends TestCase
         $this->assertDatabaseCount('expenses', 0);
     }
 
-    public function test_super_admin_imports_opening_charges_and_resumes_with_definition_mapping(): void
+    public function test_historical_charge_option_is_removed_and_cannot_be_selected(): void
     {
-        $owner = Propietario::factory()->create();
-        $page = $this->uploadCharge(['propietario_id' => $owner->id])
-            ->assertSet('step', 2)->assertSee('Modalidad (linked, backing, opening)')
-            ->call('preview')->assertHasNoErrors()->assertSet('step', 3);
-        $batch = DataImport::query()->sole();
-        $this->assertSame(array_keys(app(ImportDefinition::class)->fields('financial_charges')), array_keys($page->get('mapping')));
-        $this->assertDatabaseCount('partner_charges', 0);
-        Livewire::withQueryParams(['import' => $batch->id])->test(ImportFinancial::class)
-            ->assertSet('financialType', 'charges')->assertSee('Modalidades de cobros históricos');
-        $page->call('review')->call('execute')->assertHasErrors('confirmed')
-            ->set('confirmed', true)->call('execute')->assertHasNoErrors()->assertSee('Creado (created)');
-        $this->assertSame('created', $batch->rows()->sole()->result);
-        $this->assertSame('opening_balance', PartnerCharge::query()->sole()->charge_type);
-        $this->assertDatabaseCount('expenses', 0);
-        $this->assertDatabaseCount('collections', 0);
+        Livewire::test(ImportFinancial::class)
+            ->assertSee('Aperturas y ajustes')
+            ->assertSee('Saldos iniciales')
+            ->assertSee('Gastos históricos')
+            ->assertSee('Recaudaciones históricas')
+            ->assertDontSee('Cobros históricos')
+            ->call('selectFinancialType', 'charges')->assertStatus(422);
     }
 
-    public function test_charge_reconciliation_warning_is_visible_in_results_history_and_skipped_rows(): void
+    public function test_old_charge_import_cannot_resume_but_history_is_preserved(): void
     {
-        $data = ['propietario_id' => Propietario::factory()->create()->id, 'reported_paid' => '50.00', 'reported_remaining' => '50.00'];
-        $message = 'Advertencia: los importes informados difieren de las aplicaciones efectivas; no se registraron pagos.';
-        $this->uploadCharge($data)->call('preview')->call('review')->set('confirmed', true)->call('execute')
-            ->assertSee('Creado (created)')->assertSee($message);
-        $batch = DataImport::query()->sole();
-        $this->assertStringContainsString($message, $batch->rows()->sole()->changes['result_message']['after']);
-        Livewire::test(ImportHistory::class)->call('showDetails', $batch->id)->assertSee($message);
-        $this->uploadCharge($data)->call('preview')->call('review')->set('confirmed', true)->call('execute')
-            ->assertSee('Omitido (skipped)')->assertSee($message);
-        $this->assertDatabaseCount('partner_charges', 1);
-        $this->assertDatabaseCount('collections', 0);
-    }
-
-    public function test_charge_identity_conflict_is_visible_and_not_retried(): void
-    {
-        $data = ['propietario_id' => Propietario::factory()->create()->id];
-        $this->uploadCharge($data)->call('preview')->call('review')->set('confirmed', true)->call('execute');
-        $page = $this->uploadCharge(array_replace($data, ['amount' => '101.00']))
-            ->call('preview')->call('review')->set('confirmed', true)->call('execute')
-            ->assertSee('Conflicto (conflict)')->assertSee('contenido distinto')
-            ->assertSee('requieren revisión manual')->assertDontSee('Reintentar filas fallidas');
-        $batch = DataImport::query()->latest('id')->firstOrFail();
-        $this->assertSame('conflict', $batch->rows()->sole()->result);
-        $this->assertSame('completed_with_errors', $batch->status);
-        $page->call('downloadReport', true)->assertFileDownloaded("importacion-{$batch->id}-errores.csv")
-            ->set('confirmed', true)->call('retryFailed')->assertForbidden();
-        $this->assertDatabaseCount('partner_charges', 1);
-    }
-
-    public function test_charge_backing_warning_and_mode_correction_use_existing_domain(): void
-    {
-        $page = $this->uploadCharge([
-            'propietario_id' => Propietario::factory()->create()->id, 'mode' => 'invalid',
-            'expense_external_id' => 'BACKING-1', 'expense_category_id' => ExpenseCategory::factory()->create()->id,
-            'title' => 'Respaldo histórico',
-        ])->call('preview')->assertSee('no acredita el total histórico original');
-        $row = DataImport::query()->sole()->rows()->sole();
-        $page->call('editRow', $row->id)->assertSee('Gasto de respaldo histórico (backing)')
-            ->set('editingData.mode', 'backing')->call('saveRow')->assertHasNoErrors()
-            ->call('review')->set('confirmed', true)->call('execute')
-            ->assertSee('Creado (created)')->assertSee('Respaldo técnico, no total histórico acreditado');
-        $this->assertSame('created', $row->refresh()->result);
-        $this->assertDatabaseHas('expenses', ['amount' => '100.00', 'historical_distribution_blocked' => true]);
-        $expense = Expense::factory()->create(['amount' => '100.00', 'historical_distribution_blocked' => true, 'due_date' => null]);
-        $linkedPage = $this->uploadCharge([
-            'external_id' => 'LINKED-1', 'propietario_id' => Propietario::factory()->create()->id,
-            'mode' => 'linked', 'expense_id' => (string) $expense->id,
-        ])->call('preview')->assertHasNoErrors()->call('review')->set('confirmed', true)->call('execute');
-        $linkedRow = DataImport::query()->latest('id')->firstOrFail()->rows()->sole();
-        $this->assertSame('created', $linkedRow->result, json_encode($linkedRow->changes));
-        $linkedPage->assertSee('Creado (created)');
-        $this->assertDatabaseCount('expenses', 2);
-        $this->assertDatabaseCount('partner_charges', 2);
+        $batch = DataImport::query()->create([
+            'type' => 'financial', 'user_id' => $this->superAdmin->id, 'community_setting_id' => 1,
+            'original_name' => 'old-charges.csv', 'path' => 'unused', 'headers' => [],
+            'mapping' => ['origin_date' => 0], 'status' => 'completed', 'total' => 1,
+        ]);
+        Livewire::withQueryParams(['import' => $batch->id])->test(ImportFinancial::class)->assertStatus(410);
+        Livewire::test(ImportHistory::class)->call('showDetails', $batch->id)->assertSee('old-charges.csv');
+        $this->assertDatabaseHas('data_imports', ['id' => $batch->id, 'status' => 'completed']);
     }
 
     public function test_admin_cannot_select_or_execute_historical_charges(): void
     {
         $initialPage = Livewire::test(ImportFinancial::class);
-        $page = $this->uploadCharge(['propietario_id' => Propietario::factory()->create()->id])
-            ->call('preview')->call('review')->set('confirmed', true);
         $this->superAdmin->syncRoles(['admin']);
         $this->get(ImportFinancial::getUrl())->assertForbidden()->assertDontSee('Cobros históricos');
         $initialPage->call('selectFinancialType', 'charges')->assertForbidden();
-        $page->call('execute')->assertForbidden();
         $this->assertDatabaseCount('partner_charges', 0);
     }
 
-    public function test_charge_mapping_requires_mode_and_origin_date(): void
+    public function test_historical_charge_template_is_no_longer_supported(): void
     {
-        $this->uploadCharge(['propietario_id' => Propietario::factory()->create()->id])
-            ->set('mapping.mode', '')->call('preview')->assertHasErrors('mapping');
-        $this->assertDatabaseCount('partner_charges', 0);
+        $this->expectException(ValidationException::class);
+        app(ImportDefinition::class)->fields('financial_charges');
     }
 
     public function test_collection_automatic_flow_mapping_confirmation_and_resume(): void
@@ -630,26 +573,6 @@ class FinancialImportUiTest extends TestCase
             ->call('selectFinancialType', 'collections')->assertSee('Fecha real obligatoria')
             ->call('downloadTemplate', 'csv')->assertFileDownloaded('plantilla-recaudaciones-historicas.csv')
             ->set('file', UploadedFile::fake()->createWithContent('collections.csv', $csv))
-            ->call('uploadFile')->assertHasNoErrors();
-    }
-
-    private function uploadCharge(array $overrides = []): Testable
-    {
-        $data = array_replace(array_fill_keys(array_keys(app(ImportDefinition::class)->fields('financial_charges')), ''), [
-            'source' => 'ledger', 'movement_type' => 'expense_charge', 'external_id' => 'C1',
-            'mode' => 'opening', 'amount' => '100.00', 'origin_date' => '2020-01-10',
-        ], $overrides);
-        $stream = fopen('php://memory', 'r+');
-        fputcsv($stream, array_keys($data), ',', '"', '');
-        fputcsv($stream, array_values($data), ',', '"', '');
-        rewind($stream);
-        $csv = stream_get_contents($stream);
-        fclose($stream);
-
-        return Livewire::test(ImportFinancial::class)->assertSee('Cobros históricos')
-            ->call('selectFinancialType', 'charges')->assertSee('no acredita el total histórico original')
-            ->call('downloadTemplate', 'csv')->assertFileDownloaded('plantilla-cobros-historicos.csv')
-            ->set('file', UploadedFile::fake()->createWithContent('charges.csv', $csv))
             ->call('uploadFile')->assertHasNoErrors();
     }
 

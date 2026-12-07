@@ -287,4 +287,17 @@ class FinancialCollectionImportTest extends TestCase
         $this->assertDatabaseCount('collections', 0);
         $this->assertDatabaseCount('collection_allocations', 0);
     }
+
+    public function test_charge_application_consistency_is_still_checked_before_importing_payments(): void
+    {
+        $charge = $this->charge('2020-01-01');
+        $charge->update(['paid_amount' => 20, 'status' => ChargeStatus::Partial]);
+        $result = $this->runBatch([$this->row(['amount' => '25'])]);
+
+        $this->assertFalse($result['committed']);
+        $this->assertStringContainsString('aplicaciones efectivas', $result['rows'][0]['message']);
+        $this->assertDatabaseCount('collections', 0);
+        $this->assertDatabaseCount('collection_allocations', 0);
+        $this->assertSame('20.00', $charge->fresh()->paid_amount);
+    }
 }

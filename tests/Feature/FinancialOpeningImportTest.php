@@ -160,21 +160,12 @@ class FinancialOpeningImportTest extends TestCase
         $this->assertSame(100.0, app(PartnerBalanceService::class)->getPendingBalance($this->owner));
     }
 
-    public function test_later_charge_import_blocks_an_earlier_opening_without_duplicating_debt(): void
+    public function test_existing_historical_charge_blocks_an_earlier_opening_without_duplicating_debt(): void
     {
-        $expense = [
-            'source' => 'ledger', 'movement_type' => 'expense', 'external_id' => 'E1',
-            'title' => 'Gasto', 'expense_category_id' => $this->category->id,
-            'expense_date' => '2020-03-01', 'due_date' => '2020-03-10',
-            'amount' => '100', 'distribution_type' => 'equal_by_partner', 'mode' => 'register_only',
-        ];
-        $charge = [
-            'source' => 'ledger', 'movement_type' => 'expense_charge', 'external_id' => 'C1',
+        PartnerCharge::factory()->create([
             'propietario_id' => $this->owner->id, 'amount' => '75.50',
-            'origin_date' => '2020-03-01', 'due_date' => '2020-03-10',
-            'mode' => 'linked', 'expense_external_id' => 'E1',
-        ];
-        $this->assertTrue($this->runBatch([$expense, $charge])['committed']);
+            'imputation_date' => '2020-03-10', 'due_date' => '2020-03-10',
+        ]);
 
         $result = $this->runBatch([$this->row(['cutoff_date' => '2020-01-31'])]);
         $this->assertFalse($result['committed']);
