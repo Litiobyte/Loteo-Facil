@@ -39,7 +39,7 @@
             <section class="od-stats" aria-label="Resumen de mi situación">
                 <article class="od-stat">
                     <div class="od-stat-top"><span>Total por pagar</span><span class="od-stat-icon od-warning"><x-filament::icon icon="heroicon-o-wallet" /></span></div>
-                    <p class="od-number">{{ Number::currency($amountDue, 'CLP', locale: 'es_CL') }}</p>
+                    <p class="od-number {{ $amountDue > 0 ? 'od-number-danger' : 'od-number-success' }}">{{ $amountDue > 0 ? Number::currency($amountDue, 'CLP', locale: 'es_CL') : 'Estás al día' }}</p>
                     <p class="od-small">Saldo actual considerando tus pagos registrados</p>
                 </article>
                 <article class="od-stat">
@@ -63,8 +63,8 @@
                 @endif
                     <article class="od-stat">
                         <div class="od-stat-top"><span>Saldo a favor</span><span class="od-stat-icon od-success"><x-filament::icon icon="heroicon-o-banknotes" /></span></div>
-                        <p class="od-number">{{ Number::currency($creditBalance, 'CLP', locale: 'es_CL') }}</p>
-                        <p class="od-small">Excedente después de cubrir tu deuda</p>
+                        <p class="od-number">{{ Number::currency($creditBalance - $amountDue, 'CLP', locale: 'es_CL') }}</p>
+                        <p class="od-small">{{ $amountDue > 0 ? 'Saldo negativo: deuda pendiente' : 'Excedente después de cubrir tu deuda' }}</p>
                     </article>
             </section>
 

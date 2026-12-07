@@ -82,6 +82,13 @@ class NetAccountPresentationTest extends TestCase
             ->assertViewHas('amountDue', $due)
             ->assertViewHas('creditBalance', $credit)
             ->assertViewHas('movements', fn ($rows): bool => $rows->every(fn (array $row): bool => in_array($row['type'], ['charge', 'payment'], true)))
+            ->assertSee(
+                '<p class="od-number '.($due > 0 ? 'od-number-danger' : 'od-number-success').'">'.
+                e($due > 0 ? Number::currency($due, 'CLP', locale: 'es_CL') : 'Estás al día').'</p>',
+                false,
+            )
+            ->assertSee('<p class="od-number">'.e(Number::currency($credit - $due, 'CLP', locale: 'es_CL')).'</p>', false)
+            ->assertSee($due > 0 ? 'Saldo negativo: deuda pendiente' : 'Excedente después de cubrir tu deuda')
             ->assertSee(Number::currency($due, 'CLP', locale: 'es_CL'))
             ->assertDontSee('Aplicaciones')->assertDontSee('Tienes cobros vencidos')
             ->assertDontSee('COBRO-AJENO')->assertDontSee('PAGO-AJENO');
