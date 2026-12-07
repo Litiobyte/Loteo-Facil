@@ -2,6 +2,7 @@
     .op-profile { --op-ink:#14213a; --op-muted:#6b788d; --op-line:#e4e9ee; --op-surface:#fff; --op-soft:#f8fafb; --op-green:#15803d; --op-green-bg:#e8f7ed; --op-blue:#edf5ff; --op-blue-ink:#33577a; color:var(--op-ink); font-size:14px; line-height:1.5; min-width:0; }
     .dark .op-profile { --op-ink:#e8eef4; --op-muted:#9daebf; --op-line:#33415a; --op-surface:#1a2438; --op-soft:#131c2e; --op-green:#6ee7a0; --op-green-bg:#1d3a2a; --op-blue:#1d2c47; --op-blue-ink:#b4ceee; }
     .op-heading { display:flex; align-items:center; gap:14px; margin-bottom:26px; }
+    .op-profile > .fi-tabs { margin-bottom:20px; }
     .op-heading-icon { display:grid; place-items:center; background:var(--op-green-bg); color:var(--op-green); width:52px; height:52px; border-radius:14px; flex-shrink:0; }
     .op-heading-icon svg { width:27px; height:27px; }
     .op-heading h1 { font-size:27px; font-weight:750; letter-spacing:-.8px; margin:0 0 4px; }

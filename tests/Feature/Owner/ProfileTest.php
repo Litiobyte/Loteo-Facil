@@ -13,6 +13,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
@@ -42,7 +43,8 @@ class ProfileTest extends TestCase
         $owner->update(['telefono' => null, 'direccion' => null, 'region_id' => null, 'comuna_id' => null]);
         Propietario::factory()->create(['nombre' => 'Propietario secreto ajeno']);
         $this->actingAs($user)->get(UserResource::getUrl())
-            ->assertOk()->assertSee('Datos personales')->assertSee('Información de contacto')
+            ->assertOk()->assertSee('Datos del propietario')->assertSee('Usuarios asociados')
+            ->assertSee('Datos personales')->assertSee('Información de contacto')
             ->assertSee($owner->nombre)->assertDontSee('Propietario secreto ajeno');
 
         Livewire::test(ManageUsers::class)
@@ -224,6 +226,164 @@ class ProfileTest extends TestCase
 
         $view = view('filament.owner.profile-alert-badge')->render();
         $this->assertStringContainsString('badge.remove();', $view);
+    }
+
+    public function test_associated_users_tab_lists_only_the_current_owners_accounts(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $secondary = $this->createSecondary($owner);
+        $other = User::factory()->create(['email' => 'ajeno@example.cl']);
+        $this->actingAs($secondary);
+
+        Livewire::test(ManageUsers::class)
+            ->set('activeTab', 'users')
+            ->assertSee($user->email)
+            ->assertSee($secondary->email)
+            ->assertSee('Cuenta principal')
+            ->assertSee('Cuenta secundaria')
+            ->assertSee('Cambiar contraseña')
+            ->assertDontSee($other->email)
+            ->set('activeTab', 'owner')
+            ->assertSee('Datos personales');
+    }
+
+    #[DataProvider('associatedPasswordAccounts')]
+    public function test_any_associated_account_can_change_any_associated_password(bool $secondaryActor, bool $secondaryTarget): void
+    {
+        [$primary, $owner] = $this->createOwner();
+        $secondary = $this->createSecondary($owner);
+        $actor = $secondaryActor ? $secondary : $primary;
+        $target = $secondaryTarget ? $secondary : $primary;
+        $other = User::factory()->create();
+        $otherPassword = $other->password;
+        $originalEmail = $target->email;
+        $originalToken = $target->remember_token;
+        $actor->update(['password' => 'current-password']);
+        $this->actingAs($actor);
+
+        Livewire::test(ManageUsers::class)
+            ->callAction('changePassword', [
+                'current_password' => 'current-password',
+                'password' => 'new-secure-password',
+                'password_confirmation' => 'new-secure-password',
+            ], ['user' => $target->id])
+            ->assertHasNoActionErrors()
+            ->assertNotified('Contraseña actualizada');
+
+        $target->refresh();
+        $this->assertTrue(Hash::check('new-secure-password', $target->password));
+        $this->assertSame($originalEmail, $target->email);
+        $this->assertNotSame($originalToken, $target->remember_token);
+        $this->assertSame(! $actor->is($target), $target->must_change_password);
+        $this->assertSame($otherPassword, $other->fresh()->password);
+    }
+
+    public static function associatedPasswordAccounts(): array
+    {
+        return [
+            'primary changes own' => [false, false],
+            'primary changes secondary' => [false, true],
+            'secondary changes primary' => [true, false],
+            'secondary changes own' => [true, true],
+        ];
+    }
+
+    #[DataProvider('invalidPasswords')]
+    public function test_password_change_validates_actor_password_strength_and_confirmation(array $data, string $error): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $secondary = $this->createSecondary($owner);
+        $before = $secondary->password;
+        $user->update(['password' => 'current-password']);
+        $this->actingAs($user);
+
+        Livewire::test(ManageUsers::class)
+            ->callAction('changePassword', array_replace([
+                'current_password' => 'current-password',
+                'password' => 'new-secure-password',
+                'password_confirmation' => 'new-secure-password',
+            ], $data), ['user' => $secondary->id])
+            ->assertHasActionErrors([$error]);
+
+        $this->assertSame($before, $secondary->fresh()->password);
+    }
+
+    public static function invalidPasswords(): array
+    {
+        return [
+            'wrong actor password' => [['current_password' => 'incorrect'], 'current_password'],
+            'missing actor password' => [['current_password' => ''], 'current_password'],
+            'short password' => [['password' => 'short', 'password_confirmation' => 'short'], 'password'],
+            'mismatch' => [['password_confirmation' => 'different'], 'password'],
+            'empty confirmation' => [['password_confirmation' => ''], 'password_confirmation'],
+        ];
+    }
+
+    public function test_password_action_blocks_unrelated_privileged_and_unlinked_accounts(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $otherOwner = Propietario::factory()->create();
+        $otherOwner->user->assignRole('propietario');
+        $privileged = $this->createSecondary($owner);
+        Role::findOrCreate('admin', 'web');
+        $privileged->assignRole('admin');
+        $unlinked = User::factory()->create();
+        $unlinked->assignRole('propietario');
+        $this->actingAs($user);
+
+        foreach ([$otherOwner->user, $privileged, $unlinked] as $target) {
+            $before = $target->password;
+            $this->assertFalse(Gate::allows('changeAssociatedPassword', $target));
+            Livewire::test(ManageUsers::class)
+                ->assertActionHidden('changePassword', ['user' => $target->id])
+                ->call('mountAction', 'changePassword', ['user' => $target->id])
+                ->assertActionNotMounted('changePassword');
+            $this->assertSame($before, $target->fresh()->password);
+        }
+    }
+
+    public function test_password_change_rechecks_association_after_opening_modal(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $secondary = $this->createSecondary($owner);
+        $before = $secondary->password;
+        $user->update(['password' => 'current-password']);
+        $this->actingAs($user);
+
+        $page = Livewire::test(ManageUsers::class)
+            ->mountAction('changePassword', ['user' => $secondary->id])
+            ->fillForm([
+                'current_password' => 'current-password',
+                'password' => 'new-secure-password',
+                'password_confirmation' => 'new-secure-password',
+            ]);
+
+        $secondary->forceFill(['secondary_propietario_id' => null])->save();
+        $page->callMountedAction();
+
+        $this->assertSame($before, $secondary->fresh()->password);
+    }
+
+    public function test_account_without_owner_cannot_mount_password_action(): void
+    {
+        [$primary] = $this->createOwner();
+        $user = User::factory()->create();
+        $user->assignRole('propietario');
+        $this->actingAs($user);
+
+        Livewire::test(ManageUsers::class)
+            ->assertActionHidden('changePassword', ['user' => $primary->id])
+            ->call('mountAction', 'changePassword', ['user' => $primary->id])
+            ->assertActionNotMounted('changePassword');
+    }
+
+    private function createSecondary(Propietario $owner): User
+    {
+        $user = User::factory()->create();
+        $user->assignRole('propietario');
+        $user->forceFill(['secondary_propietario_id' => $owner->id])->save();
+
+        return $user;
     }
 
     /** @return array{User, Propietario} */

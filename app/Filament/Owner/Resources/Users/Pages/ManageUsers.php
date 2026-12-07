@@ -6,13 +6,19 @@ use App\Filament\Owner\Resources\Users\UserResource;
 use App\Models\Comuna;
 use App\Models\Propietario;
 use App\Models\Region;
+use App\Models\User;
 use App\Rules\ValidChileanRut;
 use App\Support\ChileanRut;
+use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class ManageUsers extends Page
 {
@@ -24,6 +30,8 @@ class ManageUsers extends Page
     public array $data = [];
 
     public bool $saved = false;
+
+    public string $activeTab = 'owner';
 
     /** @return array<string, string> */
     public function profileFields(): array
@@ -51,7 +59,7 @@ class ManageUsers extends Page
 
     public function getTitle(): string
     {
-        return 'Mi perfil';
+        return 'Datos del propietario';
     }
 
     public function getHeading(): string
@@ -100,6 +108,60 @@ class ManageUsers extends Page
         Notification::make()->success()->title('Perfil actualizado')->send();
     }
 
+    public function changePasswordAction(): Action
+    {
+        return Action::make('changePassword')
+            ->label('Cambiar contraseña')
+            ->icon('heroicon-o-key')
+            ->modalHeading('Cambiar contraseña del usuario asociado')
+            ->modalDescription('Confirma con tu contraseña actual. La nueva contraseña se aplicará únicamente al usuario seleccionado.')
+            ->modalSubmitActionLabel('Cambiar contraseña')
+            ->authorize(function (array $arguments): bool {
+                $target = User::query()->find($arguments['user'] ?? null);
+
+                return $target !== null && Gate::allows('changeAssociatedPassword', $target);
+            })
+            ->schema([
+                TextInput::make('current_password')
+                    ->label('Tu contraseña actual')
+                    ->password()
+                    ->autocomplete('current-password')
+                    ->required()
+                    ->rules(['current_password:web'])
+                    ->dehydrated(false),
+                TextInput::make('password')
+                    ->label('Nueva contraseña')
+                    ->password()
+                    ->autocomplete('new-password')
+                    ->required()
+                    ->rules([Password::defaults()])
+                    ->same('password_confirmation'),
+                TextInput::make('password_confirmation')
+                    ->label('Confirmar nueva contraseña')
+                    ->password()
+                    ->autocomplete('new-password')
+                    ->required()
+                    ->dehydrated(false),
+            ])
+            ->action(function (array $data, array $arguments): void {
+                $target = User::query()->findOrFail($arguments['user'] ?? null);
+                Gate::authorize('changeAssociatedPassword', $target);
+
+                $target->forceFill([
+                    'password' => $data['password'],
+                    'remember_token' => Str::random(60),
+                    'must_change_password' => ! $target->is(Auth::user()),
+                ])->save();
+
+                if ($target->is(Auth::user())) {
+                    Auth::user()->refresh();
+                    session()->put('password_hash_'.Auth::getDefaultDriver(), $target->password);
+                }
+
+                Notification::make()->success()->title('Contraseña actualizada')->send();
+            });
+    }
+
     protected function owner(): ?Propietario
     {
         abort_unless(Auth::user()?->hasRole('propietario'), 403);
@@ -116,6 +178,10 @@ class ManageUsers extends Page
 
         return [
             'owner' => $owner,
+            'associatedUsers' => $owner
+                ? User::query()->where(fn (Builder $query): Builder => $query->whereKey($owner->user_id)->orWhere('secondary_propietario_id', $owner->id))
+                    ->orderBy('name')->get()
+                : collect(),
             'accountEmail' => Auth::user()->email,
             'displayName' => $owner?->nombre_completo ?: Auth::user()->name,
             'fields' => $fields,

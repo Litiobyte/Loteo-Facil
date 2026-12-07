@@ -4,7 +4,7 @@
     <div class="op-profile">
         <header class="op-heading">
             <span class="op-heading-icon"><x-filament::icon icon="heroicon-o-user" /></span>
-            <div><h1>Mi perfil</h1><p>Actualiza tus datos y ayuda a mantener al día los registros de tu comunidad.</p></div>
+            <div><h1>Datos del propietario</h1><p>Consulta los datos del propietario y administra las contraseñas de sus usuarios asociados.</p></div>
         </header>
 
         @if (! $owner)
@@ -13,6 +13,31 @@
                 <p>Contacta a la administración para vincular tu cuenta. No es posible guardar datos hasta entonces.</p>
             </section>
         @else
+            <x-filament::tabs label="Secciones de datos del propietario">
+                <x-filament::tabs.item :active="$activeTab === 'owner'" wire:click="$set('activeTab', 'owner')">
+                    Datos del propietario
+                </x-filament::tabs.item>
+                <x-filament::tabs.item :active="$activeTab === 'users'" wire:click="$set('activeTab', 'users')">
+                    Usuarios asociados
+                </x-filament::tabs.item>
+            </x-filament::tabs>
+
+            @if ($activeTab === 'users')
+                <section class="op-stack" aria-label="Usuarios asociados">
+                    @foreach ($associatedUsers as $associatedUser)
+                        <article class="op-card op-actions" wire:key="associated-user-{{ $associatedUser->id }}">
+                            <div>
+                                <h2>{{ $associatedUser->name }}</h2>
+                                <p>{{ $associatedUser->email }}</p>
+                                <span class="op-pill">{{ $associatedUser->id === $owner->user_id ? 'Cuenta principal' : 'Cuenta secundaria' }}</span>
+                            </div>
+                            @can('changeAssociatedPassword', $associatedUser)
+                                {{ ($this->changePasswordAction)(['user' => $associatedUser->id]) }}
+                            @endcan
+                        </article>
+                    @endforeach
+                </section>
+            @else
             <div class="op-layout">
                 <div class="op-stack">
                     <section class="op-card op-body op-identity">
@@ -97,10 +122,11 @@
                     <section class="op-tip"><strong>¿Para qué completar estos datos?</strong><p>Ayudan a mantener un registro actualizado de propietarios, reducir errores en documentos y facilitar las comunicaciones de la comunidad.</p></section>
                     <section class="op-card op-body op-security">
                         <x-filament::icon icon="heroicon-o-lock-closed" />
-                        <div><strong>Tus datos personales</strong><p>Solo puedes consultar y actualizar tu propio perfil desde este portal. Los cambios se guardan de forma segura en los registros de la comunidad.</p></div>
+                        <div><strong>Datos del propietario</strong><p>La cuenta principal puede actualizar estos datos. Los usuarios asociados pueden consultarlos y gestionar las contraseñas de las cuentas de este propietario.</p></div>
                     </section>
                 </aside>
             </div>
+            @endif
         @endif
     </div>
 </x-filament-panels::page>
