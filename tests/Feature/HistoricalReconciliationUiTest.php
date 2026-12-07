@@ -76,6 +76,115 @@ class HistoricalReconciliationUiTest extends TestCase
             ->assertSee('Diferencias no explicadas')->assertSee('Libro anual')->assertSee('Precisión anual');
     }
 
+    public function test_query_form_is_visible_immediately_and_can_switch_owner(): void
+    {
+        $page = Livewire::test(HistoricalReconciliation::class)
+            ->assertSee('wire:submit="consultOwner"', false)
+            ->assertSee('Deuda esperada (opcional)')
+            ->assertSet('ownerId', null)
+            ->fillForm(['owner_id' => $this->owner->id, 'expected_debt' => '80.00'])
+            ->call('consultOwner')
+            ->assertHasNoErrors()
+            ->assertSet('ownerId', $this->owner->id)
+            ->assertSet('expectedDebt', '80.00')
+            ->assertSee('120,00');
+
+        $otherOwner = Propietario::factory()->create();
+        $page->call('newQuery')
+            ->assertSee('¿Para qué sirve?')
+            ->assertSet('ownerId', null)
+            ->assertSet('data.owner_id', $this->owner->id)
+            ->fillForm(['owner_id' => $otherOwner->id, 'expected_debt' => null])
+            ->call('consultOwner')
+            ->assertHasNoErrors()
+            ->assertSet('ownerId', $otherOwner->id)
+            ->assertSet('expectedDebt', null)
+            ->assertSee($otherOwner->nombre_completo);
+        $this->assertSame(0, ReconciliationRecord::query()->count());
+    }
+
+    public function test_query_requires_owner_and_valid_optional_debt(): void
+    {
+        Livewire::test(HistoricalReconciliation::class)
+            ->call('consultOwner')
+            ->assertHasErrors(['data.owner_id' => 'required'])
+            ->fillForm(['owner_id' => $this->owner->id, 'expected_debt' => '1.000,00'])
+            ->call('consultOwner')
+            ->assertHasErrors(['data.expected_debt'])
+            ->assertSet('ownerId', null);
+    }
+
+    public function test_query_is_reauthorized_after_role_revocation(): void
+    {
+        $page = Livewire::test(HistoricalReconciliation::class)
+            ->fillForm(['owner_id' => $this->owner->id]);
+        $this->superAdmin->syncRoles(['admin']);
+        $page->call('consultOwner')->assertForbidden();
+    }
+
+    public function test_comparison_updates_dynamically_for_both_signs_equal_and_unknown_balances(): void
+    {
+        $page = $this->page('80.00')
+            ->assertSee('Resultado de conciliación')
+            ->assertSee('Diferencia detectada')
+            ->assertSee('Deuda mayor que la esperada')
+            ->assertSee('Desglose financiero')
+            ->assertSee('Evidencias y verificaciones');
+
+        $page->set('data.expected_debt', '300.00')
+            ->assertHasNoErrors()
+            ->assertSet('expectedDebt', '300.00')
+            ->assertSee('Deuda menor que la esperada')
+            ->assertSee('-100,00');
+        $page->set('data.expected_debt', '200.00')
+            ->assertHasNoErrors()
+            ->assertSee('Saldos coincidentes')
+            ->assertSee('Sin diferencia');
+        $page->set('data.expected_debt', '')
+            ->assertHasNoErrors()
+            ->assertSet('expectedDebt', null)
+            ->assertSee('Sin saldo de referencia');
+        $page->set('data.expected_debt', '-1')
+            ->assertHasErrors(['data.expected_debt'])
+            ->assertSet('expectedDebt', null);
+
+        $this->assertSame(0, ReconciliationRecord::query()->count());
+        $this->assertSame(0, Collection::query()->count());
+        $this->assertSame(200.0, app(PartnerBalanceService::class)->getPendingBalance($this->owner));
+    }
+
+    public function test_result_has_accessible_history_and_audit_tabs_with_real_snapshots(): void
+    {
+        $page = $this->page('80.00')->callAction('classifyDifference', [
+            'expected_debt' => '80.00', 'source' => 'Libro de auditoría',
+        ])->assertHasNoActionErrors();
+        $record = ReconciliationRecord::query()->sole();
+
+        $page->assertSee('role="tablist"', false)
+            ->assertSee('id="hr-panel-history"', false)
+            ->assertSee('id="hr-panel-adjustments"', false)
+            ->assertSee('id="hr-panel-audit"', false)
+            ->assertSee('Auditoría')
+            ->assertSee('Libro de auditoría')
+            ->assertSee('Registro #'.$record->id)
+            ->assertSee('Autorizante #'.$this->superAdmin->id)
+            ->assertSee('Deuda antes de la decisión')
+            ->assertSee('Deuda tras la decisión')
+            ->assertSee('200,00');
+    }
+
+    public function test_result_navigation_and_dynamic_comparison_reauthorize_requests(): void
+    {
+        $page = $this->page();
+        $this->superAdmin->syncRoles(['admin']);
+        $page->call('newQuery')->assertForbidden();
+
+        $this->superAdmin->syncRoles(['super_admin']);
+        $page = $this->page();
+        $this->superAdmin->syncRoles(['admin']);
+        $page->call('updateComparison')->assertForbidden();
+    }
+
     public function test_payment_recognition_updates_cash_evidence_audit_and_closes_form(): void
     {
         $page = $this->page()->mountAction('recognizePayment')
@@ -186,9 +295,9 @@ class HistoricalReconciliationUiTest extends TestCase
 
     private function page(?string $expectedDebt = null): Testable
     {
-        return Livewire::test(HistoricalReconciliation::class)->callAction('selectOwner', [
+        return Livewire::test(HistoricalReconciliation::class)->fillForm([
             'owner_id' => $this->owner->id, 'expected_debt' => $expectedDebt,
-        ])->assertHasNoActionErrors();
+        ])->call('consultOwner')->assertHasNoErrors();
     }
 
     private function paymentData(string $applied = '50.00'): array
