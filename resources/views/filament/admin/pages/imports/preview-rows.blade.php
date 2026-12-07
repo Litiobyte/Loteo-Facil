@@ -95,16 +95,6 @@
                                             <p class="text-sm text-danger-600 dark:text-danger-400">Valor original sin selección válida: {{ $editingData[$field] }}</p>
                                         @endif
                                     </div>
-                                @elseif ($type === 'financial' && $this->financialType === 'charges' && $field === 'mode')
-                                    <label class="sr-only" for="correct-{{ $row->id }}-mode">{{ $label }} · Fila {{ $row->number }}</label>
-                                    <x-filament::input.wrapper>
-                                        <x-filament::input.select id="correct-{{ $row->id }}-mode" wire:model="editingData.mode">
-                                            <option value="">Seleccione modalidad</option>
-                                            <option value="linked">Vinculado (linked)</option>
-                                            <option value="backing">Gasto de respaldo histórico (backing)</option>
-                                            <option value="opening">Apertura (opening)</option>
-                                        </x-filament::input.select>
-                                    </x-filament::input.wrapper>
                                 @elseif ($type === 'financial' && $this->financialType === 'collections' && $field === 'mode')
                                     <label class="sr-only" for="correct-{{ $row->id }}-mode">{{ $label }} · Fila {{ $row->number }}</label>
                                     <x-filament::input.wrapper>

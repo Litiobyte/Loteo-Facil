@@ -2,19 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Accounting\Services\MonthlyClosingService;
 use App\Domain\Balances\Services\CashBalanceService;
 use App\Domain\Balances\Services\HistoricalReconciliationService;
 use App\Domain\Balances\Services\PartnerBalanceService;
 use App\Domain\Imports\Services\FinancialImportService;
-use App\Domain\Accounting\Services\MonthlyClosingService;
+use App\Domain\Statements\Services\PartnerStatementService;
+use App\Models\DataImport;
+use App\Models\ExpenseCategory;
 use App\Models\HistoricalExternalIdentity;
 use App\Models\HistoricalReconciliation;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
-use App\Domain\Statements\Services\PartnerStatementService;
-use App\Models\ExpenseCategory;
-use App\Models\DataImport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -68,14 +68,8 @@ class FinancialCombinedImportTest extends TestCase
         return ['source' => 'ledger', 'movement_type' => 'expense', 'external_id' => 'E1',
             'title' => 'Gasto combinado', 'expense_category_id' => $this->category->id,
             'expense_date' => '2020-03-01', 'due_date' => '2020-03-10', 'amount' => '80',
-            'distribution_type' => 'equal_by_partner', 'mode' => 'register_only'];
-    }
-
-    private function charge(): array
-    {
-        return ['source' => 'ledger', 'movement_type' => 'expense_charge', 'external_id' => 'C1',
-            'propietario_id' => $this->owner->id, 'amount' => '80', 'origin_date' => '2020-03-01',
-            'due_date' => '2020-03-10', 'mode' => 'linked', 'expense_external_id' => 'E1'];
+            'distribution_type' => 'equal_by_partner', 'mode' => 'explicit',
+            'charges' => [['external_id' => 'C1', 'propietario_id' => $this->owner->id, 'amount' => '80']]];
     }
 
     private function collection(): array
@@ -89,7 +83,7 @@ class FinancialCombinedImportTest extends TestCase
     public function test_combined_chain_builds_balances_cash_and_evidence_without_cash_for_openings(): void
     {
         $this->assertTrue($this->runBatch([$this->opening()])['committed']);
-        $this->assertTrue($this->runBatch([$this->expense(), $this->charge()])['committed']);
+        $this->assertTrue($this->runBatch([$this->expense()])['committed']);
         $this->assertTrue($this->runBatch([$this->collection()])['committed']);
 
         $charge = PartnerCharge::query()->where('charge_type', 'distribution')->firstOrFail();
@@ -119,12 +113,12 @@ class FinancialCombinedImportTest extends TestCase
     public function test_combined_chain_reimport_is_fully_idempotent(): void
     {
         $this->runBatch([$this->opening()]);
-        $this->runBatch([$this->expense(), $this->charge()]);
+        $this->runBatch([$this->expense()]);
         $this->runBatch([$this->collection()]);
 
         foreach ([
             [$this->opening()],
-            [$this->expense(), $this->charge()],
+            [$this->expense()],
             [$this->collection()],
         ] as $batch) {
             $result = $this->runBatch($batch);
@@ -142,7 +136,7 @@ class FinancialCombinedImportTest extends TestCase
     public function test_closed_period_blocks_new_chain_row_and_keeps_state_intact(): void
     {
         $this->runBatch([$this->opening()]);
-        $this->runBatch([$this->expense(), $this->charge()]);
+        $this->runBatch([$this->expense()]);
         $this->runBatch([$this->collection()]);
 
         app(MonthlyClosingService::class)->closePeriod(2020, 4);

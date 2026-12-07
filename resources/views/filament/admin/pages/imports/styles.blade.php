@@ -86,15 +86,19 @@
         display: grid; justify-items: center; gap: .75rem; padding: 2rem 1rem; cursor: pointer;
         border: 2px dashed var(--import-border); border-radius: .875rem; background: var(--import-subtle); text-align: center;
     }
+    .lf-import .lf-import-upload:focus-visible,
     .lf-import .lf-import-upload:focus-within { border-color: var(--lf-primary); outline: 2px solid var(--lf-primary); outline-offset: 3px; }
     .lf-import .lf-import-upload.lf-import-upload-dragover { border-color: var(--lf-primary); outline: 2px solid var(--lf-primary); outline-offset: 3px; background: color-mix(in srgb, var(--lf-primary) 8%, var(--import-surface)); }
-    .lf-import .lf-import-upload > .fi-input-wrp { width: min(100%, 30rem); text-align: left; }
-    .lf-import .lf-import-upload-loaded .fi-input-wrp-content-ctn {
-        display: flex; align-items: center; color: var(--color-success-700); font-weight: 700;
+    .lf-import .lf-import-upload-input { display: none; }
+    .lf-import .lf-import-upload-file {
+        display: flex; align-items: center; gap: .75rem; width: min(100%, 26rem); min-width: 0;
+        padding: .875rem 1rem; border: 1px solid var(--import-border); border-radius: .75rem;
+        background: var(--import-surface); text-align: left;
     }
-    .lf-import .lf-import-upload-loaded .fi-input-wrp-content-ctn::before { content: '✓' / ''; flex: none; padding-inline-start: .75rem; }
-    .lf-import .lf-import-upload-loaded .fi-input-wrp-content-ctn > input[type="file"] { min-width: 0; color: inherit; font-weight: inherit; }
-    .dark .lf-import .lf-import-upload-loaded .fi-input-wrp-content-ctn { color: var(--color-success-400); }
+    .lf-import .lf-import-upload-file-details { display: grid; flex: 1; min-width: 0; gap: .25rem; }
+    .lf-import .lf-import-upload-filename { overflow-wrap: anywhere; font-size: .875rem; font-weight: 600; }
+    .lf-import .lf-import-upload-loaded .lf-import-upload-icon { color: var(--color-success-600); background: color-mix(in srgb, var(--color-success-500) 10%, transparent); }
+    .dark .lf-import .lf-import-upload-loaded .lf-import-upload-icon { color: var(--color-success-400); }
     .lf-import .lf-import-file { display: flex; flex-wrap: wrap; align-items: center; gap: .875rem; padding: 1rem; border: 1px solid var(--import-border); border-radius: .75rem; background: var(--import-subtle); }
     .lf-import .lf-import-file > div { flex: 1; }
     .lf-import .lf-import-mapping-head,

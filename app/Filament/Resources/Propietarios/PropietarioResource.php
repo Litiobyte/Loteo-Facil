@@ -24,9 +24,11 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -50,88 +52,111 @@ class PropietarioResource extends Resource
     {
         $eligibleUserService = app(PropietarioEligibleUserService::class);
 
-        return $schema
-            ->components([
-                Select::make('user_id')
-                    ->label('Usuario propietario')
-                    ->relationship(
-                        name: 'user',
-                        titleAttribute: 'name',
-                        modifyQueryUsing: fn (Builder $query, ?Propietario $record = null): Builder => $eligibleUserService->eligibleUsersForFormQuery($query, $record)
-                    )
-                    ->getOptionLabelFromRecordUsing(fn (User $record): string => "{$record->name} ({$record->email})")
-                    ->searchable(['name', 'email'])
-                    ->preload()
-                    ->required()
-                    ->validationMessages([
-                        'required' => 'Debes seleccionar un usuario con rol propietario.',
-                    ])
-                    ->disabledOn('edit')
-                    ->dehydrated(fn (string $operation): bool => $operation === 'create'),
-                TextInput::make('nombre')
-                    ->label('Nombre')
-                    ->required()
-                    ->maxLength(255),
-                TextInput::make('apellido')
-                    ->label('Apellido')
-                    ->required()
-                    ->maxLength(255),
-                TextInput::make('rut')
-                    ->label('RUT')
-                    ->required()
-                    ->maxLength(20)
-                    ->formatStateUsing(fn (?string $state): ?string => ChileanRut::normalize($state))
-                    ->dehydrateStateUsing(fn (?string $state): ?string => ChileanRut::normalize($state))
-                    ->rule(new ValidChileanRut)
-                    ->unique(ignoreRecord: true),
-                TextInput::make('telefono')
-                    ->label('Telefono')
-                    ->maxLength(50),
-                TextInput::make('direccion')
-                    ->label('Direccion')
-                    ->maxLength(255),
-                Select::make('region_id')
-                    ->label('Region')
-                    ->options(fn (): array => Region::query()->orderBy('nombre')->pluck('nombre', 'id')->all())
-                    ->searchable()
-                    ->preload()
-                    ->live()
-                    ->required(),
-                Select::make('comuna_id')
-                    ->label('Comuna')
-                    ->options(function (callable $get): array {
-                        $regionId = $get('region_id');
+        $fields = [
+            Select::make('user_id')
+                ->label('Usuario propietario')
+                ->relationship(
+                    name: 'user',
+                    titleAttribute: 'name',
+                    modifyQueryUsing: fn (Builder $query, ?Propietario $record = null): Builder => $eligibleUserService->eligibleUsersForFormQuery($query, $record)
+                )
+                ->getOptionLabelFromRecordUsing(fn (User $record): string => "{$record->name} ({$record->email})")
+                ->searchable(['name', 'email'])
+                ->preload()
+                ->required()
+                ->validationMessages([
+                    'required' => 'Debes seleccionar un usuario con rol propietario.',
+                ])
+                ->disabledOn('edit')
+                ->dehydrated(fn (string $operation): bool => $operation === 'create'),
+            TextInput::make('nombre')
+                ->label('Nombre')
+                ->required()
+                ->maxLength(255),
+            TextInput::make('apellido')
+                ->label('Apellido')
+                ->required()
+                ->maxLength(255),
+            TextInput::make('rut')
+                ->label('RUT')
+                ->required()
+                ->maxLength(20)
+                ->formatStateUsing(fn (?string $state): ?string => ChileanRut::normalize($state))
+                ->dehydrateStateUsing(fn (?string $state): ?string => ChileanRut::normalize($state))
+                ->rule(new ValidChileanRut)
+                ->unique(ignoreRecord: true)
+                ->disabled(fn (?Propietario $record): bool => $record !== null && ! Filament::auth()->user()?->hasRole('super_admin'))
+                ->dehydrated(fn (?Propietario $record): bool => $record === null || (bool) Filament::auth()->user()?->hasRole('super_admin')),
+            TextInput::make('telefono')
+                ->label('Telefono')
+                ->maxLength(50),
+            TextInput::make('direccion')
+                ->label('Direccion')
+                ->maxLength(255),
+            Select::make('region_id')
+                ->label('Region')
+                ->options(fn (): array => Region::query()->orderBy('nombre')->pluck('nombre', 'id')->all())
+                ->searchable()
+                ->preload()
+                ->live()
+                ->required(),
+            Select::make('comuna_id')
+                ->label('Comuna')
+                ->options(function (callable $get): array {
+                    $regionId = $get('region_id');
 
-                        if (! $regionId) {
-                            return [];
-                        }
+                    if (! $regionId) {
+                        return [];
+                    }
 
-                        return Comuna::query()
-                            ->where('region_id', $regionId)
-                            ->orderBy('nombre')
-                            ->pluck('nombre', 'id')
-                            ->all();
-                    })
-                    ->searchable()
-                    ->preload()
-                    ->required(),
-                TextInput::make('nacionalidad')
-                    ->label('Nacionalidad')
-                    ->maxLength(120),
-                TextInput::make('profesion')
-                    ->label('Profesion')
-                    ->maxLength(120),
-                Select::make('estado_civil')
-                    ->label('Estado civil')
-                    ->options(static::maritalStatusOptions())
-                    ->required(),
-                TextInput::make('email')
-                    ->label('Correo electrónico')
-                    ->email()
-                    ->required()
-                    ->maxLength(255)
-                    ->unique(ignoreRecord: true),
-            ]);
+                    return Comuna::query()
+                        ->where('region_id', $regionId)
+                        ->orderBy('nombre')
+                        ->pluck('nombre', 'id')
+                        ->all();
+                })
+                ->searchable()
+                ->preload()
+                ->required(),
+            TextInput::make('nacionalidad')
+                ->label('Nacionalidad')
+                ->maxLength(120),
+            TextInput::make('profesion')
+                ->label('Profesion')
+                ->maxLength(120),
+            Select::make('estado_civil')
+                ->label('Estado civil')
+                ->options(static::maritalStatusOptions())
+                ->required(),
+            TextInput::make('email')
+                ->label('Correo electrónico')
+                ->email()
+                ->required()
+                ->maxLength(255)
+                ->unique(ignoreRecord: true),
+        ];
+
+        if ($schema->getOperation() !== 'edit') {
+            return $schema->components($fields);
+        }
+
+        $fields = collect($fields)->keyBy(fn ($field): string => $field->getName());
+
+        return $schema->columns(1)->components([
+            Section::make('Identificación')->contained(false)->compact()->columns(2)->schema(
+                $fields->only(['nombre', 'apellido', 'rut', 'nacionalidad', 'estado_civil', 'profesion'])->values()->all()
+            ),
+            Section::make('Contacto y domicilio')->contained(false)->compact()->columns(2)->schema([
+                $fields['email'],
+                $fields['telefono'],
+                $fields['direccion']->columnSpanFull(),
+                $fields['region_id'],
+                $fields['comuna_id'],
+            ]),
+            Section::make('Acceso a la plataforma')->contained(false)->compact()->schema([
+                $fields['user_id'],
+            ]),
+        ]);
     }
 
     /** @return array<string, string> */

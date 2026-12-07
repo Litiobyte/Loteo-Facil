@@ -4,6 +4,7 @@ namespace App\Domain\Imports\Services;
 
 use App\Domain\Accounting\Services\HistoricalPeriodGuard;
 use App\Domain\Accounting\Services\MonthlyClosingService;
+use App\Domain\Charges\Enums\ChargeStatus;
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Services\CollectionApplicationService;
 use App\Models\Collection;
@@ -28,7 +29,6 @@ class FinancialCollectionImportService
         private readonly HistoricalPeriodGuard $guard,
         private readonly CollectionApplicationService $applications,
         private readonly MonthlyClosingService $closing,
-        private readonly FinancialChargeImportService $charges,
     ) {}
 
     private const MODE_ALIASES = [
@@ -215,7 +215,7 @@ class FinancialCollectionImportService
             }
             foreach ($charges as $charge) {
                 $this->guard->lockAndValidate($this->closing->chargeImputationDate($charge));
-                $this->charges->warning($charge, ['reported_paid' => null, 'reported_remaining' => null]);
+                $this->validateChargeApplications($charge);
             }
             $date = Carbon::parse($data['collection_date']);
             if ($data['mode'] === 'automatic') {
@@ -229,6 +229,27 @@ class FinancialCollectionImportService
         ]);
 
         return $payment;
+    }
+
+    private function validateChargeApplications(PartnerCharge $charge): void
+    {
+        $cash = DB::table('collection_allocations')->join('collections', 'collections.id', '=', 'collection_allocations.collection_id')
+            ->where('collection_allocations.partner_charge_id', $charge->id)->where('collections.status', '!=', 'cancelled')
+            ->pluck('collection_allocations.amount');
+        $adjustments = DB::table('historical_adjustment_allocations')->where('partner_charge_id', $charge->id)->pluck('amount');
+        $applied = $cash->concat($adjustments)->reduce(
+            fn (BigDecimal $total, $amount): BigDecimal => $total->plus((string) $amount),
+            BigDecimal::zero(),
+        );
+        $remaining = BigDecimal::of($charge->amount)->minus($applied);
+        if ($remaining->isLessThan(0)) {
+            throw new DomainException('Las aplicaciones efectivas exceden el monto del cobro.');
+        }
+        $status = $remaining->isZero() ? ChargeStatus::Paid : ($applied->isZero() ? ChargeStatus::Pending : ChargeStatus::Partial);
+        if (! in_array($charge->status, [ChargeStatus::Cancelled, ChargeStatus::Consolidated], true)
+            && ($charge->status !== $status || ! BigDecimal::of($charge->paid_amount)->isEqualTo($applied))) {
+            throw new DomainException('El estado del cobro no coincide con sus aplicaciones efectivas; requiere revisión.');
+        }
     }
 
     public function validateExisting(HistoricalExternalIdentity $identity, array $data): void

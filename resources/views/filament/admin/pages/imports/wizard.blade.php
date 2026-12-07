@@ -107,13 +107,14 @@
                         @if ($this->financialType === 'openings')
                         <p>Una fila por saldo inicial: source, movement_type=initial_opening, external_id, propietario_id, cutoff_date, opening_debt, opening_credit e information_source son obligatorios. Indique deuda o crédito mayor que cero y use 0 en el otro campo; nunca ambos.</p>
                         <p>cutoff_date es la fecha diaria de corte. information_source debe describir el respaldo de donde proviene el saldo. Concepto, referencia y observaciones son opcionales.</p>
+                        @elseif ($this->financialType === 'funding_payments')
+                        <p>Una fila por egreso: source, movement_type=expense_funding_payment, external_id, expense_id, amount y payment_date. Referencia y observaciones son opcionales.</p>
+                        <p>Descargue los gastos disponibles y copie su expense_id en la planilla de egresos. Puede repetir el gasto para distintos pagos, cada uno con un external_id propio. No se crean ni distribuyen gastos desde este archivo.</p>
                         @elseif ($this->financialType === 'collections')
                         <p>Una fila por recaudación documentada: source, movement_type=collection, external_id, collection_date, amount, collection_method y mode. Debe mapear propietario_id o rut; uno de los dos, y puede mezclar modos por fila. Si vienen ambos deben coincidir.</p>
                         @elseif ($this->financialType === 'expenses')
                         <p>Una fila por gasto: source, movement_type=expense, external_id, title, expense_category_id, expense_date, amount, distribution_type y mode. Categoría y proveedor usan IDs existentes. Modalidades: register_only (solo registrar), distribute (datos actuales) y explicit (cobros históricos explícitos).</p>
                         <p>La columna charges contiene una lista JSON; cada objeto requiere external_id, propietario_id y amount como texto. En CSV entrecomille toda la celda y duplique las comillas internas; en XLSX use una celda de texto. Puede corregir el JSON antes de ejecutar.</p>
-                        @elseif ($this->financialType === 'charges')
-                        <p>Una fila por cobro: source, movement_type=expense_charge, external_id, mode, propietario_id, amount positivo y origin_date. Elija la modalidad en la columna mode de cada fila; puede mezclar modalidades en un archivo. reported_paid y reported_remaining solo informan conciliación: nunca crean pagos.</p>
                         @else
                         <p>Campos obligatorios: source, movement_type, external_id, propietario_id, amount y effective_date. Use el ID de un propietario existente. Opcionales: charge_id, reference y observations.</p>
                         <p>Tipos admitidos: opening_balance, debt_correction, debt_forgiveness y unexplained_difference. Corrección y condonación requieren charge_id. Las aperturas positivas son deuda; las negativas, crédito. No importa gastos ni recaudaciones.</p>
@@ -151,18 +152,9 @@
             </x-filament::callout>
         @endif
 
-        @if ($type === 'financial' && $this->financialType === 'charges')
-            <x-filament::callout color="info" icon="heroicon-o-information-circle" heading="Modalidades de cobros históricos">
-                <x-slot:description>
-                    <p>linked — Vinculado: indique expense_id o expense_external_id de un gasto existente; expense_source es opcional. Si indica ambas referencias, deben coincidir.</p>
-                    <p>backing — Gasto de respaldo histórico: exige expense_external_id nuevo, expense_category_id y title. No redistribuye el gasto.</p>
-                    <p>opening — Apertura: origin_date es el corte inclusivo; no admite gasto ni vencimiento. Exige un propietario sin movimientos previos.</p>
-                    <p>Los nuevos cobros parten pendientes, sin aplicaciones. Las diferencias de montos pagados o pendientes informados se muestran en el mensaje de resultado, sin alterar saldos.</p>
-                </x-slot:description>
-            </x-filament::callout>
-            <x-filament::callout color="warning" icon="heroicon-o-exclamation-triangle"
-                heading="Respaldo técnico, no total histórico acreditado"
-                description="En modalidad backing el gasto de respaldo usa únicamente el monto conocido del cobro: no acredita el total histórico original del gasto. Permanece bloqueado para distribución automática." />
+        @if ($type === 'financial' && $this->financialType === 'funding_payments')
+            <x-filament::callout color="warning" icon="heroicon-o-exclamation-triangle" heading="Egresos reales: la caja puede quedar negativa"
+                description="Solo se admiten pagos contra gastos existentes y distribuidos. La importación reduce la caja actual, aunque quede negativa; no reconstruye la caja histórica. Los pagos acumulados no pueden superar el saldo pendiente. Se revalidan los saldos y períodos cerrados al confirmar; la descarga no reserva fondos ni saldos." />
         @endif
 
         @if ($type === 'financial' && $this->financialType === 'collections')
@@ -213,8 +205,8 @@
                                 <x-filament::button type="button" :color="$this->financialType === 'adjustments' ? 'primary' : 'gray'" wire:click="selectFinancialType('adjustments')">Aperturas y ajustes</x-filament::button>
                                 <x-filament::button type="button" :color="$this->financialType === 'openings' ? 'primary' : 'gray'" wire:click="selectFinancialType('openings')">Saldos iniciales</x-filament::button>
                                 <x-filament::button type="button" :color="$this->financialType === 'expenses' ? 'primary' : 'gray'" wire:click="selectFinancialType('expenses')">Gastos históricos</x-filament::button>
-                                <x-filament::button type="button" :color="$this->financialType === 'charges' ? 'primary' : 'gray'" wire:click="selectFinancialType('charges')">Cobros históricos</x-filament::button>
                                 <x-filament::button type="button" :color="$this->financialType === 'collections' ? 'primary' : 'gray'" wire:click="selectFinancialType('collections')">Recaudaciones históricas</x-filament::button>
+                                <x-filament::button type="button" :color="$this->financialType === 'funding_payments' ? 'primary' : 'gray'" wire:click="selectFinancialType('funding_payments')">Egresos históricos</x-filament::button>
                             </fieldset>
                         @endif
                         <div @class(['grid gap-5', 'md:grid-cols-2' => $type === 'lots'])>
@@ -234,26 +226,53 @@
                         </div>
 
                         <div class="grid gap-2">
-                            <label for="import-file" class="text-sm font-semibold text-gray-950 dark:text-white">Archivo de importación <span class="text-danger-600" aria-hidden="true">*</span></label>
-                            <div @class(['lf-import-upload', 'lf-import-upload-loaded' => $file !== null]) data-import-upload>
-                                <span class="lf-import-upload-icon" aria-hidden="true"><x-filament::icon icon="heroicon-o-cloud-arrow-up" class="h-8 w-8" /></span>
-                                <strong>Seleccione su archivo para comenzar</strong>
-                                <span class="text-sm text-gray-500 dark:text-gray-400">Haga clic o arrastre un archivo aquí para cargar {{ $type === 'financial' ? 'los movimientos históricos' : 'los datos administrativos' }}.</span>
-                                <x-filament::badge color="gray">CSV o XLSX · Máximo 5 MB</x-filament::badge>
-                            <x-filament::input.wrapper>
-                                <x-filament::input id="import-file" type="file" wire:model="file" accept=".csv,.xlsx" required aria-describedby="import-file-help" />
-                            </x-filament::input.wrapper>
+                            <div
+                                @class(['lf-import-upload', 'lf-import-upload-loaded' => $file !== null])
+                                data-import-upload
+                                tabindex="0"
+                                role="button"
+                                aria-label="{{ $file ? 'Reemplazar archivo' : 'Seleccionar archivo' }}"
+                                aria-describedby="import-file-help"
+                            >
+                                <span class="lf-import-upload-icon" aria-hidden="true">
+                                    <x-filament::icon :icon="$file ? 'heroicon-o-document-check' : 'heroicon-o-cloud-arrow-up'" class="h-8 w-8" />
+                                </span>
+                                @if ($file)
+                                    <strong>Archivo cargado correctamente</strong>
+                                    <div class="lf-import-upload-file">
+                                        <x-filament::icon icon="heroicon-o-document-text" class="h-6 w-6 shrink-0 text-gray-400" aria-hidden="true" />
+                                        <div class="lf-import-upload-file-details">
+                                            <span class="lf-import-upload-filename">{{ $file->getClientOriginalName() }}</span>
+                                            <span class="text-xs text-gray-500 dark:text-gray-400">{{ \Illuminate\Support\Number::fileSize($file->getSize(), precision: 1) }}</span>
+                                        </div>
+                                        <x-filament::icon-button
+                                            type="button"
+                                            icon="heroicon-o-trash"
+                                            color="danger"
+                                            label="Eliminar archivo"
+                                            wire:click.stop="removeFile"
+                                            wire:loading.attr="disabled"
+                                            wire:target="file,removeFile"
+                                            data-import-remove
+                                        />
+                                    </div>
+                                    <span class="text-sm text-gray-500 dark:text-gray-400">Arrastre otro archivo o haga clic para reemplazarlo</span>
+                                @else
+                                    <strong>Arrastre su archivo aquí</strong>
+                                    <span class="text-sm text-gray-500 dark:text-gray-400">o haga clic para seleccionarlo desde su equipo</span>
+                                    <x-filament::badge color="gray">CSV o XLSX · Máximo 5 MB</x-filament::badge>
+                                @endif
+                                <input id="import-file" class="lf-import-upload-input" type="file" wire:model="file" accept=".csv,.xlsx" tabindex="-1" aria-label="Archivo de importación" aria-describedby="import-file-help" wire:loading.attr="disabled" wire:target="file,removeFile" />
                                 <span wire:loading wire:target="file" role="status" class="text-sm text-gray-500 dark:text-gray-400">Cargando archivo…</span>
                                 <span data-import-upload-error role="alert" class="text-sm text-danger-600 dark:text-danger-400" hidden></span>
                             </div>
-                            <p id="import-file-help" class="text-sm leading-6 text-gray-500 dark:text-gray-400">Máximo 5 MB, 2000 filas y 64 columnas. Divida archivos mayores. CSV UTF-8 separado por coma o punto y coma; XLSX: se lee solo la primera hoja. Incluya encabezados únicos.</p>
+                            <p id="import-file-help" class="text-sm leading-6 text-gray-500 dark:text-gray-400">Máximo 2000 filas. CSV UTF-8 separado por coma o punto y coma; XLSX: se lee solo la primera hoja.</p>
                             @error('file')<p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p>@enderror
                         </div>
 
                         <div class="grid gap-3 rounded-xl border border-gray-200 p-4 dark:border-white/10 dark:bg-white/5">
                             <div>
-                                <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Plantillas y ayuda</h3>
-                                <p class="text-sm leading-6 text-gray-500 dark:text-gray-400">Descargue el formato o consulte las cuentas elegibles antes de cargar.</p>
+                                <h3 class="mt-4 text-sm font-bold text-gray-950 dark:text-white ">Plantillas y ayuda</h3>
                             </div>
                             <div class="flex flex-wrap gap-3">
                                 <x-filament::button type="button" color="gray" outlined icon="heroicon-o-arrow-down-tray" wire:click="downloadTemplate('csv')">Plantilla CSV</x-filament::button>
@@ -262,6 +281,9 @@
                                 @endif
                                 @if ($type === 'owners')
                                     <x-filament::button type="button" color="gray" outlined icon="heroicon-o-document-arrow-down" wire:click="downloadAccounts">Cuentas disponibles (ID/correo)</x-filament::button>
+                                @endif
+                                @if ($type === 'financial' && $this->financialType === 'funding_payments')
+                                    <x-filament::button type="button" color="gray" outlined icon="heroicon-o-document-arrow-down" wire:click="downloadAvailableExpenses">Descargar gastos disponibles para vincular</x-filament::button>
                                 @endif
                             </div>
                         </div>
@@ -546,6 +568,22 @@
         <script>
             const importRoot = $wire.$el;
 
+            $wire.on('import-file-cleared', () => {
+                const container = importRoot.querySelector('[data-import-upload]');
+                if (! container) return;
+                container.querySelector('input[type="file"]').value = '';
+                container.classList.remove('lf-import-upload-dragover');
+                const error = container.querySelector('[data-import-upload-error]');
+                error.hidden = true;
+                error.textContent = '';
+            });
+
+            importRoot.addEventListener('keydown', (event) => {
+                if (! event.target.matches('[data-import-upload]') || ! ['Enter', ' '].includes(event.key)) return;
+                event.preventDefault();
+                event.target.querySelector('input[type="file"]:not(:disabled)')?.click();
+            });
+
             for (const eventName of ['click', 'dragover', 'dragleave', 'drop']) {
                 importRoot.addEventListener(eventName, (event) => {
                     const container = event.target.closest('[data-import-upload]');
@@ -555,6 +593,7 @@
                     if (! input || input.disabled) return;
 
                     if (eventName === 'click') {
+                        if (event.target.closest('[data-import-remove]')) return;
                         if (event.target !== input) input.click();
                         return;
                     }

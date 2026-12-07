@@ -312,7 +312,7 @@ con integridad de caja, balances y estados de cuenta. Fuente de verdad del modul
   confirmacion atomica por lote y resultados por fila con reintento de fallidas).
 - Movimientos admitidos: saldos iniciales (deudor y acreedor), gastos historicos
   (solo registrar, distribucion con datos actuales confirmados, cobros explicitos),
-  cobros (vinculado, con gasto de respaldo, apertura), recaudaciones
+   recaudaciones
   (automatica FIFO, manual, sin aplicacion) y ajustes no monetarios.
 - Idempotencia por identidad externa compartida: reimportar el mismo archivo no
   duplica; contenido distinto exige revision manual (`conflict`).

@@ -70,7 +70,8 @@ class ImportHistory extends Page implements HasTable
             ])
             ->recordActions([
                 Action::make('resume')->label('Abrir asistente')
-                    ->visible(fn (DataImport $record): bool => $record->user_id === auth()->id())
+                    ->visible(fn (DataImport $record): bool => $record->user_id === auth()->id()
+                        && ! ($record->type === 'financial' && array_key_exists('origin_date', $record->mapping ?? [])))
                     ->url(fn (DataImport $record): string => (match ($record->type) {
                         'owners' => ImportOwners::class, 'shares' => ImportShares::class, 'financial' => ImportFinancial::class, default => ImportLots::class,
                     })::getUrl(['import' => $record->id])),

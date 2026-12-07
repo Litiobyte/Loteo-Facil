@@ -5,12 +5,14 @@ namespace App\Filament\Admin\Pages\Imports;
 use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Domain\Imports\Services\ExpenseCategoryResolver;
 use App\Domain\Imports\Services\FinancialExpenseImportService;
+use App\Domain\Imports\Services\FinancialFundingPaymentImportService;
 use App\Domain\Imports\Services\FinancialImportService;
 use App\Domain\Imports\Services\ImportDefinition;
 use App\Domain\Imports\Services\TabularFileReader;
 use App\Jobs\ExecuteFinancialImport;
 use App\Models\CommunitySetting;
 use App\Models\DataImport;
+use Brick\Math\BigDecimal;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -35,9 +37,10 @@ class ImportFinancial extends ImportWizard
         parent::mount();
         if ($this->importId !== null) {
             $mapping = $this->getImport()->mapping ?? [];
+            abort_if(array_key_exists('origin_date', $mapping), 410, 'La importación independiente de cobros históricos fue retirada.');
             $this->financialType = match (true) {
+                array_key_exists('payment_date', $mapping) => 'funding_payments',
                 array_key_exists('collection_date', $mapping) => 'collections',
-                array_key_exists('origin_date', $mapping) => 'charges',
                 array_key_exists('expense_date', $mapping) => 'expenses',
                 array_key_exists('cutoff_date', $mapping) => 'openings',
                 default => 'adjustments',
@@ -48,7 +51,7 @@ class ImportFinancial extends ImportWizard
     public function selectFinancialType(string $type): void
     {
         abort_unless(static::canAccess() && $this->step === 1 && $this->importId === null, 403);
-        abort_unless(in_array($type, ['adjustments', 'openings', 'expenses', 'charges', 'collections'], true), 422);
+        abort_unless(in_array($type, ['adjustments', 'openings', 'expenses', 'collections', 'funding_payments'], true), 422);
         $this->financialType = $type;
         $this->resetValidation();
     }
@@ -98,16 +101,16 @@ class ImportFinancial extends ImportWizard
 
     protected function importFields(): array
     {
+        if ($this->financialType === 'funding_payments') {
+            return app(ImportDefinition::class)->fields('financial_funding_payments');
+        }
+
         if ($this->financialType === 'openings') {
             return app(ImportDefinition::class)->fields('financial_openings');
         }
 
         if ($this->financialType === 'collections') {
             return app(ImportDefinition::class)->fields('financial_collections');
-        }
-
-        if ($this->financialType === 'charges') {
-            return app(ImportDefinition::class)->fields('financial_charges');
         }
 
         if ($this->financialType === 'expenses') {
@@ -191,8 +194,8 @@ class ImportFinancial extends ImportWizard
                 }
             }
             $required = match ($this->financialType) {
+                'funding_payments' => ['source', 'movement_type', 'external_id', 'expense_id', 'amount', 'payment_date'],
                 'collections' => ['source', 'movement_type', 'external_id', 'mode', 'amount', 'collection_date', 'collection_method'],
-                'charges' => ['source', 'movement_type', 'external_id', 'mode', 'propietario_id', 'amount', 'origin_date'],
                 'expenses' => ['source', 'movement_type', 'external_id', 'title', 'expense_category_id', 'expense_date', 'amount', 'distribution_type', 'mode'],
                 'openings' => ['source', 'movement_type', 'external_id', 'propietario_id', 'cutoff_date', 'opening_debt', 'opening_credit', 'information_source'],
                 default => ['source', 'movement_type', 'external_id', 'propietario_id', 'amount', 'effective_date'],
@@ -319,14 +322,32 @@ class ImportFinancial extends ImportWizard
         abort_unless($format === 'csv', 422);
 
         $name = match ($this->financialType) {
+            'funding_payments' => 'plantilla-egresos-historicos.csv',
             'collections' => 'plantilla-recaudaciones-historicas.csv',
-            'charges' => 'plantilla-cobros-historicos.csv',
             'expenses' => 'plantilla-gastos-historicos.csv',
             'openings' => 'plantilla-saldos-iniciales.csv',
             default => 'plantilla-financial.csv',
         };
 
         return $this->csvDownload($name, [array_keys($this->importFields())]);
+    }
+
+    public function downloadAvailableExpenses(): StreamedResponse
+    {
+        abort_unless(static::canAccess() && $this->step === 1 && $this->financialType === 'funding_payments', 403);
+        $query = app(FinancialFundingPaymentImportService::class)->availableExpenses(auth()->user());
+        $rows = (function () use ($query): \Generator {
+            yield ['expense_id', 'concepto', 'categoria', 'fecha_gasto', 'monto_total', 'total_pagado', 'saldo_pendiente'];
+            foreach ($query->lazyById() as $expense) {
+                yield [
+                    $expense->id, $expense->title, $expense->category?->name, $expense->expense_date->toDateString(),
+                    $expense->amount, $expense->funded_amount,
+                    (string) BigDecimal::of($expense->amount)->minus($expense->funded_amount)->toScale(2),
+                ];
+            }
+        })();
+
+        return $this->csvDownload('gastos-disponibles-para-vincular.csv', $rows);
     }
 
     public function downloadReport(bool $errorsOnly = false): StreamedResponse
@@ -343,8 +364,8 @@ class ImportFinancial extends ImportWizard
         return $this->csvDownload("importacion-{$import->id}".($errorsOnly ? '-errores' : '').'.csv', $rows);
     }
 
-    /** @param array<int, array<int, mixed>> $rows */
-    private function csvDownload(string $name, array $rows): StreamedResponse
+    /** @param iterable<array<int, mixed>> $rows */
+    private function csvDownload(string $name, iterable $rows): StreamedResponse
     {
         return response()->streamDownload(function () use ($rows): void {
             $handle = fopen('php://output', 'w');

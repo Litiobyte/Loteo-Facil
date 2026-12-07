@@ -45,6 +45,55 @@ class AdministrativeImportUiTest extends TestCase
         Storage::fake('local');
     }
 
+    public function test_upload_card_can_remove_temporary_file_and_select_same_file_again(): void
+    {
+        $file = UploadedFile::fake()->createWithContent('propietarios.csv', "nombre,apellido\nAna,Perez\n");
+        $page = Livewire::test(ImportOwners::class)
+            ->assertSee('Arrastre su archivo aquí')
+            ->assertSee('o haga clic para seleccionarlo desde su equipo')
+            ->assertSee('CSV o XLSX · Máximo 5 MB')
+            ->assertSee('class="lf-import-upload-input"', false)
+            ->set('file', $file)
+            ->assertSee('Archivo cargado correctamente')
+            ->assertSee('propietarios.csv')
+            ->assertSee('26.0 B')
+            ->assertSee('Eliminar archivo')
+            ->assertSee('Arrastre otro archivo o haga clic para reemplazarlo');
+
+        $temporaryFile = $page->get('file');
+        $this->assertFileExists($temporaryFile->getRealPath());
+        $temporaryPath = $temporaryFile->getRealPath();
+
+        $page->call('removeFile')
+            ->assertSet('file', null)
+            ->assertSet('step', 1)
+            ->assertDispatched('import-file-cleared')
+            ->assertSee('Arrastre su archivo aquí')
+            ->assertDontSee('Archivo cargado correctamente');
+        $this->assertFileDoesNotExist($temporaryPath);
+        $this->assertSame(0, DataImport::query()->count());
+
+        $page->set('file', $file)
+            ->assertSee('Archivo cargado correctamente')
+            ->assertSee('propietarios.csv');
+    }
+
+    public function test_removing_file_clears_its_validation_errors(): void
+    {
+        Livewire::test(ImportOwners::class)
+            ->call('uploadFile')->assertHasErrors('file')
+            ->call('removeFile')->assertHasNoErrors('file')
+            ->assertSet('file', null)
+            ->assertDispatched('import-file-cleared');
+    }
+
+    public function test_remove_file_rechecks_authorization(): void
+    {
+        $page = Livewire::test(ImportOwners::class);
+        $this->admin->syncRoles(['propietario']);
+        $page->call('removeFile')->assertForbidden();
+    }
+
     public function test_four_step_wizard_previews_then_requires_confirmation_and_executes(): void
     {
         $stage = Etapa::query()->create(['numero' => 80, 'nombre' => 'Etapa importación']);
@@ -115,11 +164,10 @@ class AdministrativeImportUiTest extends TestCase
                 ->assertHasNoErrors()
                 ->assertSet('step', 1);
             $this->assertUploadLoadedClass($page->html(), true);
-            $page->assertSee('.lf-import .lf-import-upload-loaded .fi-input-wrp-content-ctn {', false)
-                ->assertSee('color: var(--color-success-700); font-weight: 700;', false)
-                ->assertSee(".fi-input-wrp-content-ctn::before { content: '✓' / '';", false)
-                ->assertSee('.fi-input-wrp-content-ctn > input[type="file"] { min-width: 0; color: inherit; font-weight: inherit; }', false)
-                ->assertSee('.dark .lf-import .lf-import-upload-loaded .fi-input-wrp-content-ctn { color: var(--color-success-400); }', false);
+            $page->assertSee('Archivo cargado correctamente')
+                ->assertSee('importacion.csv')
+                ->assertSee('.lf-import .lf-import-upload-loaded .lf-import-upload-icon { color: var(--color-success-600);', false)
+                ->assertSee('.dark .lf-import .lf-import-upload-loaded .lf-import-upload-icon { color: var(--color-success-400); }', false);
 
             $page->set('file', null)->assertSet('step', 1);
             $this->assertUploadLoadedClass($page->html(), false);
@@ -236,12 +284,13 @@ class AdministrativeImportUiTest extends TestCase
             $this->assertSame('file', $input->getAttribute('wire:model'));
             $this->assertSame('.csv,.xlsx', $input->getAttribute('accept'));
             $this->assertSame('import-file-help', $input->getAttribute('aria-describedby'));
-            $this->assertTrue($input->hasAttribute('required'));
-            $this->assertFalse($input->hasAttribute('hidden'));
-            $this->assertSame(1, $xpath->query('//label[@for="import-file"]')->length);
+            $this->assertFalse($input->hasAttribute('required'));
+            $this->assertSame('lf-import-upload-input', $input->getAttribute('class'));
+            $this->assertSame('Archivo de importación', $input->getAttribute('aria-label'));
+            $this->assertSame(1, $xpath->query('//div[@data-import-upload][@tabindex="0"][@role="button"]')->length);
             $this->assertSame(1, $xpath->query('//p[@id="import-file-help"]')->length);
             $this->assertSame(1, $xpath->query('//*[@data-import-upload-error][@role="alert"][@hidden]')->length);
-            $this->assertStringContainsString('Haga clic o arrastre un archivo aquí', $html);
+            $this->assertStringContainsString('Arrastre su archivo aquí', $html);
             $this->assertMatchesRegularExpression('/\.lf-import \.lf-import-upload \{[^}]*cursor: pointer;/s', $html);
             $this->assertStringContainsString('.lf-import .lf-import-upload.lf-import-upload-dragover', $html);
             $this->assertStringContainsString('.lf-import .lf-import-upload:focus-within', $html);
@@ -256,6 +305,10 @@ class AdministrativeImportUiTest extends TestCase
         $this->assertStringContainsString('input.files = transfer.files;', $view);
         $this->assertStringContainsString("input.dispatchEvent(new Event('change', { bubbles: true }));", $view);
         $this->assertStringContainsString('Use el selector de archivos.', $view);
+        $this->assertStringContainsString('wire:click.stop="removeFile"', $view);
+        $this->assertStringContainsString("if (event.target.closest('[data-import-remove]')) return;", $view);
+        $this->assertStringContainsString("\$wire.on('import-file-cleared'", $view);
+        $this->assertStringContainsString("container.querySelector('input[type=\"file\"]').value = '';", $view);
     }
 
     public function test_mapping_design_reflects_assignments_including_column_zero_without_writing_records(): void

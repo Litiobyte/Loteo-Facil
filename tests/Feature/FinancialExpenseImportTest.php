@@ -17,14 +17,18 @@ use App\Models\DataImport;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\HistoricalAdjustment;
+use App\Models\HistoricalExternalIdentity;
 use App\Models\Lote;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
 use DomainException;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -81,6 +85,269 @@ class FinancialExpenseImportTest extends TestCase
         $this->assertDatabaseCount('partner_charges', 0);
         $this->assertDatabaseCount('collections', 0);
         $this->assertFalse(Expense::query()->firstOrFail()->is_recurring);
+    }
+
+    public function test_orphaned_expense_identity_is_reused_and_reimport_remains_idempotent(): void
+    {
+        $service = app(FinancialImportService::class);
+        $data = $this->row();
+        $this->assertTrue($service->execute($this->batch([$data]), $this->actor)['committed']);
+        $identity = HistoricalExternalIdentity::query()->sole();
+        $oldId = $identity->identifiable_id;
+        DB::table('expenses')->where('id', $oldId)->delete();
+
+        $result = $service->execute($this->batch([$data]), $this->actor);
+        $this->assertTrue($result['committed']);
+        $this->assertSame('created', $result['rows'][0]['status']);
+        $this->assertStringContainsString('reparado', $result['rows'][0]['message']);
+        $this->assertNotEquals($oldId, $identity->fresh()->identifiable_id);
+        $this->assertSame(Expense::query()->sole()->id, (int) $identity->fresh()->identifiable_id);
+        $this->assertDatabaseCount('historical_external_identities', 1);
+        $this->assertSame('skipped', $service->execute($this->batch([$data]), $this->actor)['rows'][0]['status']);
+        $this->assertDatabaseCount('expenses', 1);
+
+        $result = $service->execute($this->batch([$this->row(['amount' => '101'])]), $this->actor);
+        $this->assertFalse($result['committed']);
+        $this->assertSame('conflict', $result['rows'][0]['status']);
+        $this->assertSame('100.00', Expense::query()->sole()->amount);
+    }
+
+    public function test_legacy_orphaned_explicit_charge_identities_are_repaired_atomically(): void
+    {
+        $service = app(FinancialImportService::class);
+        $data = $this->row(['mode' => 'explicit', 'charges' => [
+            ['external_id' => 'C1', 'propietario_id' => $this->owner->id, 'amount' => '100'],
+        ]]);
+        $this->assertTrue($service->execute($this->batch([$data]), $this->actor)['committed']);
+        $identities = HistoricalExternalIdentity::query()->orderBy('id')->get();
+        DB::table('partner_charges')->delete();
+        DB::table('expenses')->delete();
+
+        $this->assertTrue($service->execute($this->batch([$data]), $this->actor)['committed']);
+        $this->assertSame($identities->modelKeys(), HistoricalExternalIdentity::query()->orderBy('id')->get()->modelKeys());
+        foreach (HistoricalExternalIdentity::query()->get() as $identity) {
+            $this->assertNotNull($identity->identifiable);
+        }
+        $this->assertSame('skipped', $service->execute($this->batch([$data]), $this->actor)['rows'][0]['status']);
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertDatabaseCount('partner_charges', 1);
+    }
+
+    public function test_orphan_repair_rolls_back_if_a_later_row_conflicts(): void
+    {
+        $service = app(FinancialImportService::class);
+        $data = $this->row(['mode' => 'explicit', 'charges' => [
+            ['external_id' => 'C1', 'propietario_id' => $this->owner->id, 'amount' => '100'],
+        ]]);
+        $this->assertTrue($service->execute($this->batch([$data, $this->row(['external_id' => 'E2'])]), $this->actor)['committed']);
+        $identity = HistoricalExternalIdentity::query()->where('external_id', 'E1')->sole();
+        $chargeIdentity = HistoricalExternalIdentity::query()->where('external_id', 'C1')->sole();
+        $oldId = $identity->identifiable_id;
+        $oldChargeId = $chargeIdentity->identifiable_id;
+        DB::table('partner_charges')->delete();
+        DB::table('expenses')->where('id', $oldId)->delete();
+
+        $result = $service->execute($this->batch([$data, $this->row(['external_id' => 'E2', 'amount' => '101'])]), $this->actor);
+        $this->assertFalse($result['committed']);
+        $this->assertSame(['failed', 'conflict'], array_column($result['rows'], 'status'));
+        $this->assertEquals($oldId, $identity->fresh()->identifiable_id);
+        $this->assertEquals($oldChargeId, $chargeIdentity->fresh()->identifiable_id);
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertDatabaseCount('partner_charges', 0);
+        $this->assertDatabaseCount('historical_external_identities', 3);
+    }
+
+    public function test_orphan_repair_never_takes_an_existing_charge_identity(): void
+    {
+        $service = app(FinancialImportService::class);
+        $data = $this->row(['mode' => 'explicit', 'charges' => [
+            ['external_id' => 'C1', 'propietario_id' => $this->owner->id, 'amount' => '100'],
+        ]]);
+        $this->assertTrue($service->execute($this->batch([$data]), $this->actor)['committed']);
+        $expenseIdentity = HistoricalExternalIdentity::query()->where('movement_type', 'expense')->sole();
+        $chargeIdentity = HistoricalExternalIdentity::query()->where('movement_type', 'expense_charge')->sole();
+        $other = Expense::factory()->create();
+        DB::table('partner_charges')->update(['expense_id' => $other->id]);
+        DB::table('expenses')->where('id', $expenseIdentity->identifiable_id)->delete();
+        $oldChargeId = $chargeIdentity->identifiable_id;
+
+        $result = $service->execute($this->batch([$data]), $this->actor);
+        $this->assertFalse($result['committed']);
+        $this->assertSame('conflict', $result['rows'][0]['status']);
+        $this->assertEquals($oldChargeId, $chargeIdentity->fresh()->identifiable_id);
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertDatabaseCount('partner_charges', 1);
+    }
+
+    public function test_incompatible_identity_type_is_not_repaired(): void
+    {
+        $service = app(FinancialImportService::class);
+        $this->assertTrue($service->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $identity = HistoricalExternalIdentity::query()->sole();
+        $identity->update(['identifiable_type' => (new PartnerCharge)->getMorphClass()]);
+
+        $result = $service->execute($this->batch([$this->row()]), $this->actor);
+        $this->assertFalse($result['committed']);
+        $this->assertSame('conflict', $result['rows'][0]['status']);
+        $this->assertDatabaseCount('expenses', 1);
+    }
+
+    public function test_orphan_repair_is_blocked_by_closed_expense_period(): void
+    {
+        $service = app(FinancialImportService::class);
+        $this->assertTrue($service->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $identity = HistoricalExternalIdentity::query()->sole();
+        DB::table('expenses')->delete();
+        app(MonthlyClosingService::class)->closePeriod(2020, 1);
+
+        $result = $service->execute($this->batch([$this->row()]), $this->actor);
+        $this->assertFalse($result['committed']);
+        $this->assertStringContainsString('cerrado', $result['rows'][0]['message']);
+        $this->assertModelExists($identity);
+        $this->assertDatabaseCount('expenses', 0);
+    }
+
+    public function test_orphan_repair_is_blocked_by_closed_charge_period(): void
+    {
+        $service = app(FinancialImportService::class);
+        $data = $this->row(['mode' => 'explicit', 'charges' => [
+            ['external_id' => 'C1', 'propietario_id' => $this->owner->id, 'amount' => '100'],
+        ]]);
+        $this->assertTrue($service->execute($this->batch([$data]), $this->actor)['committed']);
+        DB::table('partner_charges')->delete();
+        DB::table('expenses')->delete();
+        app(MonthlyClosingService::class)->closePeriod(2020, 2);
+
+        $result = $service->execute($this->batch([$data]), $this->actor);
+        $this->assertFalse($result['committed']);
+        $this->assertStringContainsString('cerrado', $result['rows'][0]['message']);
+        $this->assertDatabaseCount('expenses', 0);
+        $this->assertDatabaseCount('partner_charges', 0);
+        $this->assertDatabaseCount('historical_external_identities', 2);
+    }
+
+    public function test_normal_deletion_cleans_identity_and_allows_reimport(): void
+    {
+        $service = app(FinancialImportService::class);
+        $this->assertTrue($service->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $this->assertTrue(Expense::query()->sole()->delete());
+        $this->assertDatabaseCount('historical_external_identities', 0);
+        $this->assertTrue($service->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertDatabaseCount('historical_external_identities', 1);
+    }
+
+    public function test_normal_deletion_preserves_expense_and_identity_in_closed_period(): void
+    {
+        $service = app(FinancialImportService::class);
+        $this->assertTrue($service->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        app(MonthlyClosingService::class)->closePeriod(2020, 1);
+        try {
+            Expense::query()->sole()->delete();
+            $this->fail('Se debe proteger el período cerrado.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('cerrado', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertDatabaseCount('historical_external_identities', 1);
+    }
+
+    public function test_deletion_failure_rolls_back_expense_and_identity(): void
+    {
+        $service = app(FinancialImportService::class);
+        $this->assertTrue($service->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $event = 'eloquent.deleted: '.Expense::class;
+        Event::listen($event, function (): void {
+            throw new DomainException('Fallo posterior a la eliminación.');
+        });
+        try {
+            Expense::query()->sole()->delete();
+            $this->fail('Se esperaba el fallo de eliminación.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Fallo posterior a la eliminación.', $exception->getMessage());
+        } finally {
+            Event::forget($event);
+        }
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertDatabaseCount('historical_external_identities', 1);
+    }
+
+    public function test_deletion_cannot_cascade_imported_charges(): void
+    {
+        $data = $this->row(['mode' => 'explicit', 'charges' => [
+            ['external_id' => 'C1', 'propietario_id' => $this->owner->id, 'amount' => '100'],
+        ]]);
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$data]), $this->actor)['committed']);
+        try {
+            Expense::query()->sole()->delete();
+            $this->fail('No debe eliminar cobros importados.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('sin cobros', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('expenses', 1);
+        $this->assertDatabaseCount('partner_charges', 1);
+        $this->assertDatabaseCount('historical_external_identities', 2);
+    }
+
+    public function test_existing_expense_hidden_by_a_scope_is_not_recreated(): void
+    {
+        $service = app(FinancialImportService::class);
+        $this->assertTrue($service->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $identity = HistoricalExternalIdentity::query()->sole();
+        $scopes = Expense::getAllGlobalScopes();
+        Expense::addGlobalScope('hidden', fn (Builder $query) => $query->whereRaw('1 = 0'));
+        try {
+            $result = $service->execute($this->batch([$this->row()]), $this->actor);
+            $this->assertFalse($result['committed']);
+            $this->assertSame('conflict', $result['rows'][0]['status']);
+        } finally {
+            Expense::setAllGlobalScopes($scopes);
+        }
+        $this->assertSame(Expense::query()->sole()->id, (int) $identity->fresh()->identifiable_id);
+        $this->assertDatabaseCount('expenses', 1);
+    }
+
+    public function test_duplicate_orphan_identity_in_same_batch_is_rejected_without_repair(): void
+    {
+        $service = app(FinancialImportService::class);
+        $this->assertTrue($service->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $identity = HistoricalExternalIdentity::query()->sole();
+        $oldId = $identity->identifiable_id;
+        DB::table('expenses')->delete();
+        $result = $service->execute($this->batch([$this->row(), $this->row()]), $this->actor);
+        $this->assertFalse($result['committed']);
+        $this->assertEquals($oldId, $identity->fresh()->identifiable_id);
+        $this->assertDatabaseCount('expenses', 0);
+        $this->assertDatabaseCount('historical_external_identities', 1);
+    }
+
+    public function test_generated_charge_identities_can_be_repaired_without_duplicate_charges(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $service = app(FinancialImportService::class);
+        $data = $this->row(['mode' => 'distribute', 'distribuir_con_datos_actuales' => 'sí']);
+        $this->assertTrue($service->execute($this->batch([$data]), $this->actor)['committed']);
+        $snapshot = PartnerCharge::query()->sole()->distribution_snapshot;
+        DB::table('partner_charges')->delete();
+        DB::table('expenses')->delete();
+
+        $this->assertTrue($service->execute($this->batch([$data]), $this->actor)['committed']);
+        $snapshot['expense_id'] = Expense::query()->sole()->id;
+        $this->assertSame($snapshot, PartnerCharge::query()->sole()->distribution_snapshot);
+        $this->assertSame('skipped', $service->execute($this->batch([$data]), $this->actor)['rows'][0]['status']);
+        $this->assertDatabaseCount('partner_charges', 1);
+        $this->assertDatabaseCount('historical_external_identities', 2);
+    }
+
+    public function test_repair_requires_super_admin(): void
+    {
+        $service = app(FinancialImportService::class);
+        $this->assertTrue($service->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $identity = HistoricalExternalIdentity::query()->sole();
+        DB::table('expenses')->delete();
+        $this->expectException(HttpException::class);
+        app(FinancialExpenseImportService::class)->recreateIfOrphaned($identity, $this->row(), User::factory()->create(), '1');
     }
 
     public function test_category_is_resolved_by_flexible_name(): void

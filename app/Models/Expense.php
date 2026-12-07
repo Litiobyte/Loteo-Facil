@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Domain\Expenses\Enums\ExpenseStatus;
+use App\Domain\Expenses\Services\ExpenseDeletionService;
 use Database\Factories\ExpenseFactory;
 use DomainException;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -208,6 +209,15 @@ class Expense extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(ExpenseCategory::class, 'expense_category_id');
+    }
+
+    public function delete(): ?bool
+    {
+        if (! $this->exists) {
+            return null;
+        }
+
+        return app(ExpenseDeletionService::class)->delete($this, fn (): ?bool => parent::delete());
     }
 
     public function supplier(): BelongsTo

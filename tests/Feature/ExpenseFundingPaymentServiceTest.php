@@ -18,6 +18,42 @@ class ExpenseFundingPaymentServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_update_rejects_a_stale_expense_link_without_changing_the_payment(): void
+    {
+        $expense = Expense::factory()->distributed()->create(['amount' => 100]);
+        $payment = app(ExpenseFundingPaymentService::class)->register($expense, 40, today()->toDateString(), allowNegativeCash: true);
+        $stalePayment = clone $payment;
+        $stalePayment->expense_id = Expense::factory()->distributed()->create(['amount' => 100])->id;
+
+        try {
+            app(ExpenseFundingPaymentService::class)->update($stalePayment, 50, today()->toDateString(), allowNegativeCash: true);
+            $this->fail('Se aceptó un vínculo de gasto obsoleto.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('vinculado al egreso cambió', $exception->getMessage());
+        }
+
+        $this->assertSame('40.00', $payment->fresh()->amount);
+        $this->assertSame('40.00', $expense->fresh()->funded_amount);
+    }
+
+    public function test_void_rejects_a_stale_expense_link_without_voiding_the_payment(): void
+    {
+        $expense = Expense::factory()->distributed()->create(['amount' => 100]);
+        $payment = app(ExpenseFundingPaymentService::class)->register($expense, 40, today()->toDateString(), allowNegativeCash: true);
+        $stalePayment = clone $payment;
+        $stalePayment->expense_id = Expense::factory()->distributed()->create(['amount' => 100])->id;
+
+        try {
+            app(ExpenseFundingPaymentService::class)->void($stalePayment, 'Corrección');
+            $this->fail('Se aceptó un vínculo de gasto obsoleto.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('vinculado al egreso cambió', $exception->getMessage());
+        }
+
+        $this->assertFalse($payment->fresh()->is_void);
+        $this->assertSame('40.00', $expense->fresh()->funded_amount);
+    }
+
     private function seedIncome(float $amount = 500000): void
     {
         $owner = Propietario::factory()->create();

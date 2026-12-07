@@ -84,17 +84,19 @@ class ExpenseFundingPaymentService
         }
 
         return DB::transaction(function () use ($payment, $roundedAmount, $paymentDate, $notes, $allowNegativeCash): ExpenseFundingPayment {
+            $expense = Expense::query()->lockForUpdate()->findOrFail($payment->expense_id);
             /** @var ExpenseFundingPayment $lockedCollection */
             $lockedCollection = ExpenseFundingPayment::query()
-                ->with('expense')
                 ->lockForUpdate()
                 ->findOrFail($payment->id);
+
+            if ((int) $lockedCollection->expense_id !== (int) $expense->id) {
+                throw new DomainException('El gasto vinculado al egreso cambió; vuelva a cargarlo.');
+            }
 
             if ($lockedCollection->is_void) {
                 throw new DomainException('No se puede editar un egreso anulado.');
             }
-
-            $expense = Expense::query()->lockForUpdate()->findOrFail($lockedCollection->expense_id);
 
             $this->ensureLegacyFundingSeeded($expense);
 
@@ -106,6 +108,8 @@ class ExpenseFundingPaymentService
                 ->where('expense_id', $expense->id)
                 ->where('is_void', false)
                 ->where('id', '!=', $lockedCollection->id)
+                ->lockForUpdate()
+                ->get(['amount'])
                 ->sum('amount');
 
             $projectedFunded = round($activeCollectionsSum + $roundedAmount, 2);
@@ -147,14 +151,17 @@ class ExpenseFundingPaymentService
         }
 
         return DB::transaction(function () use ($payment, $reason): ExpenseFundingPayment {
+            $expense = Expense::query()->lockForUpdate()->findOrFail($payment->expense_id);
             /** @var ExpenseFundingPayment $lockedCollection */
             $lockedCollection = ExpenseFundingPayment::query()->lockForUpdate()->findOrFail($payment->id);
+
+            if ((int) $lockedCollection->expense_id !== (int) $expense->id) {
+                throw new DomainException('El gasto vinculado al egreso cambió; vuelva a cargarlo.');
+            }
 
             if ($lockedCollection->is_void) {
                 throw new DomainException('El egreso ya está anulado.');
             }
-
-            $expense = Expense::query()->lockForUpdate()->findOrFail($lockedCollection->expense_id);
 
             $this->ensureLegacyFundingSeeded($expense);
 
@@ -218,6 +225,8 @@ class ExpenseFundingPaymentService
         $fundedAmount = round((float) ExpenseFundingPayment::query()
             ->where('expense_id', $expense->id)
             ->where('is_void', false)
+            ->lockForUpdate()
+            ->get(['amount'])
             ->sum('amount'), 2);
 
         $expenseAmount = round((float) $expense->amount, 2);
@@ -235,7 +244,8 @@ class ExpenseFundingPaymentService
     {
         $existingCollections = ExpenseFundingPayment::query()
             ->where('expense_id', $expense->id)
-            ->exists();
+            ->lockForUpdate()
+            ->first(['id']);
 
         if ($existingCollections || (float) $expense->funded_amount <= 0) {
             return;

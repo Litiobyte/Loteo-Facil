@@ -17,6 +17,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Locked;
 
 class HistoricalReconciliation extends Page
@@ -39,6 +41,11 @@ class HistoricalReconciliation extends Page
     #[Locked]
     public ?string $expectedDebt = null;
 
+    /**
+     * @var array<string, mixed> | null
+     */
+    public ?array $data = [];
+
     public static function canAccess(): bool
     {
         return auth()->user()?->hasRole('super_admin') ?? false;
@@ -47,30 +54,77 @@ class HistoricalReconciliation extends Page
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
+
+        $this->form->fill();
     }
 
-    public function selectOwnerAction(): Action
+    public function defaultForm(Schema $schema): Schema
     {
-        return Action::make('selectOwner')->label('Consultar propietario')
-            ->schema([
-                Select::make('owner_id')->label('Propietario')->searchable()->required()
-                    ->getSearchResultsUsing(fn (string $search): array => Propietario::query()
-                        ->where(fn ($query) => $query->where('nombre', 'like', "%{$search}%")->orWhere('apellido', 'like', "%{$search}%")->orWhere('rut', 'like', "%{$search}%"))
-                        ->limit(50)->get()->mapWithKeys(fn (Propietario $owner): array => [$owner->id => "{$owner->nombre_completo} · {$owner->rut}"])->all())
-                    ->getOptionLabelUsing(fn ($value): ?string => Propietario::find($value)?->nombre_completo),
-                $this->amountField('expected_debt', 'Deuda esperada (opcional)')->required(false),
-            ])
-            ->action(function (array $data): void {
-                abort_unless(static::canAccess(), 403);
-                Propietario::query()->findOrFail($data['owner_id']);
-                $this->ownerId = (int) $data['owner_id'];
-                $this->expectedDebt = $data['expected_debt'] ?? null;
-            });
+        return $schema->statePath('data');
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            Select::make('owner_id')->label('Propietario')->searchable()->required()
+                ->getSearchResultsUsing(fn (string $search): array => Propietario::query()
+                    ->where(fn ($query) => $query->where('nombre', 'like', "%{$search}%")->orWhere('apellido', 'like', "%{$search}%")->orWhere('rut', 'like', "%{$search}%"))
+                    ->limit(50)->get()->mapWithKeys(fn (Propietario $owner): array => [$owner->id => "{$owner->nombre_completo} · {$owner->rut}"])->all())
+                ->getOptionLabelUsing(fn ($value): ?string => Propietario::find($value)?->nombre_completo),
+            $this->amountField('expected_debt', 'Deuda esperada (opcional)')->required(false)
+                ->placeholder('Ej. 500000')
+                ->helperText('Monto en pesos chilenos según planillas o antecedentes anteriores, sin separadores de miles. Si no lo conoces, deja este campo vacío.'),
+        ]);
+    }
+
+    public function consultOwner(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $state = $this->form->getState();
+        Propietario::query()->findOrFail($state['owner_id']);
+        $this->ownerId = (int) $state['owner_id'];
+        $this->expectedDebt = $state['expected_debt'] ?? null;
+    }
+
+    public function getHeading(): string|Htmlable|null
+    {
+        return $this->ownerId === null ? 'Conciliación histórica' : 'Resultado de conciliación';
+    }
+
+    public function newQuery(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->ownerId = null;
+        $this->resetValidation();
+        $this->form->fill($this->data);
+    }
+
+    public function comparisonForm(Schema $schema): Schema
+    {
+        return $schema->statePath('data')->components([
+            $this->amountField('expected_debt', 'Deuda esperada (opcional)')
+                ->required(false)
+                ->live(debounce: 500)
+                ->afterStateUpdated(function (): void {
+                    if ($this->ownerId !== null) {
+                        $this->updateComparison();
+                    }
+                }),
+        ]);
+    }
+
+    public function updateComparison(): void
+    {
+        $this->selectedOwner();
+        $state = $this->comparisonForm->getState();
+        $this->expectedDebt = filled($state['expected_debt'] ?? null) ? $state['expected_debt'] : null;
     }
 
     public function recognizePaymentAction(): Action
     {
-        return Action::make('recognizePayment')->label('Reconocer pago')
+        return Action::make('recognizePayment')->label('Reconocer pago')->color('success')
             ->visible(fn (): bool => $this->ownerId !== null && static::canAccess())
             ->requiresConfirmation()
             ->modalDescription('Impacta caja: registre solo dinero efectivamente recibido. Quedará reconocido sin comprobante. Las aplicaciones deben sumar exactamente el monto del pago.')
@@ -106,7 +160,7 @@ class HistoricalReconciliation extends Page
             HistoricalAdjustmentCategory::DebtForgiveness->value,
         ], true);
 
-        return Action::make('classifyDifference')->label('Clasificar diferencia')
+        return Action::make('classifyDifference')->label('Clasificar diferencia')->color('gray')->outlined()
             ->visible(fn (): bool => $this->ownerId !== null && static::canAccess())
             ->requiresConfirmation()
             ->modalDescription('La clasificación es una decisión manual del administrador, nunca automática. Sin clasificación se registra la comparación sin reducir deuda. Una diferencia no explicada tampoco reduce deuda.')
@@ -141,6 +195,7 @@ class HistoricalReconciliation extends Page
                     $action->halt();
                 }
                 $this->expectedDebt = $data['expected_debt'];
+                $this->data['expected_debt'] = $data['expected_debt'];
                 Notification::make()->success()->title('Decisión de conciliación registrada.')->send();
             });
     }

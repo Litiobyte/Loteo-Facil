@@ -3,13 +3,22 @@
 namespace Tests\Feature;
 
 use App\Domain\Balances\Services\PartnerBalanceService;
+use App\Domain\Imports\Services\FinancialImportService;
 use App\Models\Collection;
+use App\Models\CommunitySetting;
+use App\Models\DataImport;
+use App\Models\Expense;
+use App\Models\ExpenseFundingPayment;
 use App\Models\HistoricalExternalIdentity;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
+use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use PDO;
+use Spatie\Permission\Models\Role;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -91,7 +100,7 @@ class MysqlConcurrencyQaTest extends TestCase
             'identifiable_id' => 1,
         ]);
 
-        $this->expectException(\Illuminate\Database\UniqueConstraintViolationException::class);
+        $this->expectException(UniqueConstraintViolationException::class);
 
         HistoricalExternalIdentity::query()->create([
             'community_scope' => 1,
@@ -101,6 +110,71 @@ class MysqlConcurrencyQaTest extends TestCase
             'identifiable_type' => PartnerCharge::class,
             'identifiable_id' => 2,
         ]);
+    }
+
+    public function test_funding_import_uses_current_payments_after_repeatable_read_snapshot(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $actor = User::factory()->create();
+        $actor->assignRole('super_admin');
+        $expense = Expense::factory()->distributed()->create([
+            'amount' => 100, 'funded_amount' => 0,
+            'expense_date' => '2020-01-01', 'due_date' => '2020-01-01',
+        ]);
+        $scope = CommunitySetting::current()->id;
+        $batches = [];
+        foreach (['first' => '40.00', 'second' => '60.00'] as $externalId => $amount) {
+            $batch = DataImport::query()->create([
+                'type' => 'financial', 'community_setting_id' => $scope, 'user_id' => $actor->id,
+                'original_name' => 'payments.csv', 'path' => 'unused', 'headers' => [],
+                'status' => 'preview', 'total' => 1,
+            ]);
+            $batch->rows()->create([
+                'number' => 2, 'raw' => [], 'data' => [
+                    'source' => 'ledger', 'movement_type' => 'expense_funding_payment',
+                    'external_id' => $externalId, 'expense_id' => $expense->id,
+                    'amount' => $amount, 'payment_date' => '2020-02-01',
+                ],
+            ]);
+            $batches[$externalId] = $batch;
+        }
+
+        $default = DB::getDefaultConnection();
+        $writer = 'mysql_funding_writer';
+        $previousConfig = config("database.connections.{$writer}");
+        config(["database.connections.{$writer}" => config("database.connections.{$default}")]);
+        $original = DB::connection($default);
+        $service = app(FinancialImportService::class);
+
+        try {
+            $original->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            $original->beginTransaction();
+            $this->assertTrue($service->preview($batches['second'], $actor)['valid']);
+
+            DB::setDefaultConnection($writer);
+            $first = $service->execute($batches['first'], $actor);
+            $this->assertTrue($first['committed'], json_encode($first));
+
+            DB::setDefaultConnection($default);
+            $second = $service->execute($batches['second'], $actor);
+            $this->assertTrue($second['committed'], json_encode($second));
+            $original->commit();
+
+            $payments = ExpenseFundingPayment::query()->where('expense_id', $expense->id)->get();
+            $this->assertCount(2, $payments);
+            $this->assertSame(['40.00', '60.00'], $payments->sortBy('amount')->pluck('amount')->values()->all());
+            $this->assertSame('100.00', $expense->fresh()->funded_amount);
+        } finally {
+            DB::setDefaultConnection($default);
+            if ($original->transactionLevel() > 0) {
+                $original->rollBack(0);
+            }
+            if (DB::connection($writer)->transactionLevel() > 0) {
+                DB::connection($writer)->rollBack(0);
+            }
+            DB::purge($writer);
+            config(["database.connections.{$writer}" => $previousConfig]);
+        }
     }
 
     /** @return array{0: string, 1: string} */

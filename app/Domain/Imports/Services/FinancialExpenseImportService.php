@@ -15,6 +15,7 @@ use App\Models\Propietario;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use DomainException;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -120,6 +121,39 @@ class FinancialExpenseImportService
 
     public function create(array $data, User $actor, string $scope): Expense
     {
+        return $this->store($data, $actor, $scope);
+    }
+
+    public function recreateIfOrphaned(HistoricalExternalIdentity $identity, array $data, User $actor, string $scope): bool
+    {
+        abort_unless($actor->exists && $actor->hasRole('super_admin'), 403);
+        if (DB::transactionLevel() === 0 || $scope !== (string) CommunitySetting::current()->id) {
+            throw new DomainException('La reparación requiere una transacción y la comunidad actual.');
+        }
+        $identity = HistoricalExternalIdentity::query()->lockForUpdate()->findOrFail($identity->id);
+        if ($identity->identifiable_type !== (new Expense)->getMorphClass()
+            || $identity->movement_type !== 'expense'
+            || $identity->community_scope !== $scope
+            || $identity->source !== $data['source']
+            || $identity->external_id !== $data['external_id']) {
+            throw new DomainException('Identidad externa incompatible; requiere revisión manual.');
+        }
+        $expense = Expense::withoutGlobalScopes()->lockForUpdate()->find($identity->identifiable_id);
+        if ($expense !== null) {
+            if (in_array(SoftDeletes::class, class_uses_recursive($expense), true) && $expense->trashed()) {
+                throw new DomainException('La identidad externa corresponde a un gasto eliminado temporalmente; restaure el gasto explícitamente antes de reimportar.');
+            }
+
+            return false;
+        }
+
+        $this->store($data, $actor, $scope, $identity);
+
+        return true;
+    }
+
+    private function store(array $data, User $actor, string $scope, ?HistoricalExternalIdentity $identity = null): Expense
+    {
         abort_unless($actor->exists && $actor->hasRole('super_admin'), 403);
         if (DB::transactionLevel() === 0 || $scope !== (string) CommunitySetting::current()->id) {
             throw new DomainException('La importación requiere una transacción y la comunidad actual.');
@@ -152,7 +186,7 @@ class FinancialExpenseImportService
             $charges = $this->generator->generateChargesFromExpense($expense, $data['charge_date']);
             foreach ($charges as $charge) {
                 $this->assertAfterOpening($charge->propietario_id, $data['charge_date']);
-                $this->identity($scope, $data['source'], $this->generatedId($data['external_id'], $charge->propietario_id), $charge);
+                $this->identity($scope, $data['source'], $this->generatedId($data['external_id'], $charge->propietario_id), $charge, $identity !== null);
             }
         } elseif ($data['mode'] === 'explicit') {
             foreach ($data['charges'] as $item) {
@@ -164,15 +198,19 @@ class FinancialExpenseImportService
                     'calculation_type' => ExpenseDistributionType::Manual,
                     'calculation_notes' => 'Cobro histórico explícito importado; sin redistribución.',
                 ]);
-                $this->identity($scope, $data['source'], $item['external_id'], $charge);
+                $this->identity($scope, $data['source'], $item['external_id'], $charge, $identity !== null);
             }
             $expense->update(['status' => ExpenseStatus::Distributed, 'distributed_at' => now()]);
         }
 
-        HistoricalExternalIdentity::query()->create([
-            'community_scope' => $scope, 'source' => $data['source'], 'movement_type' => 'expense',
-            'external_id' => $data['external_id'], 'identifiable_type' => $expense->getMorphClass(), 'identifiable_id' => $expense->id,
-        ]);
+        if ($identity !== null) {
+            $identity->update(['identifiable_id' => $expense->id]);
+        } else {
+            HistoricalExternalIdentity::query()->create([
+                'community_scope' => $scope, 'source' => $data['source'], 'movement_type' => 'expense',
+                'external_id' => $data['external_id'], 'identifiable_type' => $expense->getMorphClass(), 'identifiable_id' => $expense->id,
+            ]);
+        }
 
         return $expense;
     }
@@ -300,9 +338,18 @@ class FinancialExpenseImportService
         ];
     }
 
-    private function identity(string $scope, string $source, string $externalId, PartnerCharge $charge): void
+    private function identity(string $scope, string $source, string $externalId, PartnerCharge $charge, bool $repairOrphaned = false): void
     {
-        if (HistoricalExternalIdentity::query()->where(['community_scope' => $scope, 'source' => $source, 'movement_type' => 'expense_charge', 'external_id' => $externalId])->exists()) {
+        $identity = HistoricalExternalIdentity::query()->where([
+            'community_scope' => $scope, 'source' => $source, 'movement_type' => 'expense_charge', 'external_id' => $externalId,
+        ])->lockForUpdate()->first();
+        if ($identity !== null) {
+            if ($repairOrphaned && $identity->identifiable_type === $charge->getMorphClass()
+                && ! PartnerCharge::withoutGlobalScopes()->whereKey($identity->identifiable_id)->exists()) {
+                $identity->update(['identifiable_id' => $charge->id]);
+
+                return;
+            }
             throw new DomainException('Identidad externa de cobro ya existente; requiere revisión manual.');
         }
         HistoricalExternalIdentity::query()->create([

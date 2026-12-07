@@ -24,6 +24,11 @@ class ImportDefinition
     public function fields(string $type): array
     {
         return match ($type) {
+            'financial_funding_payments' => [
+                'source' => 'Fuente', 'movement_type' => 'Tipo de movimiento (expense_funding_payment)',
+                'external_id' => 'ID externo', 'expense_id' => 'ID gasto', 'amount' => 'Monto',
+                'payment_date' => 'Fecha de pago (AAAA-MM-DD)', 'reference' => 'Referencia', 'observations' => 'Observaciones',
+            ],
             'financial_openings' => [
                 'source' => 'Fuente de identidad', 'movement_type' => 'Tipo de movimiento (initial_opening)',
                 'external_id' => 'ID externo', 'propietario_id' => 'ID propietario',
@@ -40,17 +45,6 @@ class ImportDefinition
                 'collection_method' => 'Método de pago', 'reference' => 'Referencia', 'observations' => 'Observaciones',
                 'mode' => 'Modalidad (automatic, manual, unapplied)',
                 'allocations' => 'Aplicaciones JSON: charge_id o charge_external_id, charge_source opcional, amount',
-            ],
-            'financial_charges' => [
-                'source' => 'Fuente', 'movement_type' => 'Tipo de movimiento (expense_charge)',
-                'external_id' => 'ID externo del cobro', 'mode' => 'Modalidad (linked, backing, opening)',
-                'propietario_id' => 'ID propietario', 'amount' => 'Monto histórico',
-                'origin_date' => 'Fecha de origen o corte (AAAA-MM-DD)', 'due_date' => 'Vencimiento (AAAA-MM-DD)',
-                'expense_id' => 'ID del gasto existente', 'expense_external_id' => 'ID externo del gasto',
-                'expense_source' => 'Fuente del gasto', 'expense_category_id' => 'ID categoría del gasto de respaldo',
-                'title' => 'Título del gasto de respaldo', 'reported_paid' => 'Monto pagado informado',
-                'reported_remaining' => 'Saldo pendiente informado', 'reference' => 'Referencia',
-                'observations' => 'Observaciones',
             ],
             'financial_expenses' => [
                 'source' => 'Fuente', 'movement_type' => 'Tipo de movimiento (expense)', 'external_id' => 'ID externo del gasto',

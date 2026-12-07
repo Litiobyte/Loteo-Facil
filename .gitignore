@@ -39,3 +39,6 @@ public_html/storage
 public_html/hot
 
 /.vagrant
+
+# Ignnore template files
+Plantillas/

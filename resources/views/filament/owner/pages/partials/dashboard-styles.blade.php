@@ -2,14 +2,14 @@
     .owner-dashboard {
         --od-green: #12813d; --od-green-dark: #09632e; --od-green-bg: #eaf7ef;
         --od-ink: #122033; --od-muted: #66758b; --od-line: #e3e8ee;
-        --od-bg: #f6f8f9; --od-surface: #fff; --od-amber: #a25e08; --od-amber-bg: #fff5df;
+        --od-bg: #f6f8f9; --od-surface: #fff; --od-amber: #a25e08; --od-amber-bg: #fff5df; --od-red: #bd3b38;
         color: var(--od-ink); background: var(--od-bg); padding: 24px; border-radius: 16px;
         font-size: 14px; line-height: 1.5; min-width: 0;
     }
     .dark .owner-dashboard {
         --od-ink: #edf4f0; --od-muted: #a4b4ac; --od-line: #35463e; --od-bg: #141e19;
         --od-surface: #1c2922; --od-green-dark: #8bdfaa; --od-green-bg: #203e2d;
-        --od-amber: #f5c46c; --od-amber-bg: #49381d;
+        --od-amber: #f5c46c; --od-amber-bg: #49381d; --od-red: #ff9a94;
     }
     .owner-dashboard svg { width: 22px; height: 22px; flex-shrink: 0; }
     .owner-dashboard a, .owner-dashboard button { transition: background-color .15s; }
@@ -32,6 +32,8 @@
     .od-stat-top { font-size: 13px; color: var(--od-muted); font-weight: 600; }
     .od-stat-icon { width: 35px; height: 35px; border-radius: 10px; display: grid; place-items: center; background: var(--od-bg); flex-shrink: 0; }
     .od-number { font-size: clamp(22px, 2vw, 29px); font-weight: 750; letter-spacing: -1px; margin: 17px 0 4px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .od-number-success { color: var(--od-green-dark); }
+    .od-number-danger { color: var(--od-red); }
     .od-main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(290px, 1fr); gap: 18px; align-items: start; margin-top: 18px; }
     .od-column { display: grid; gap: 18px; min-width: 0; }
     .od-panel { overflow: hidden; }
