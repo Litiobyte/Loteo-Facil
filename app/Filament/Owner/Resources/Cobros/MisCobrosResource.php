@@ -2,6 +2,7 @@
 
 namespace App\Filament\Owner\Resources\Cobros;
 
+use App\Domain\Balances\Services\PartnerBalanceService;
 use App\Domain\Charges\Enums\ChargeStatus;
 use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Filament\Owner\Resources\Cobros\Pages\ListMisCobros;
@@ -43,12 +44,16 @@ class MisCobrosResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $count = static::getEloquentQuery()
-            ->unpaid()
-            ->where('remaining_amount', '>', 0)
-            ->count();
+        $owner = Auth::user()?->propietario;
 
-        return $count > 0 ? (string) $count : null;
+        if (! $owner) {
+            return null;
+        }
+
+        $balances = app(PartnerBalanceService::class);
+        $amountDue = round($balances->getPendingBalance($owner) - $balances->getCreditBalance($owner), 2);
+
+        return $amountDue > 0 ? 'Pendiente' : null;
     }
 
     public static function getNavigationBadgeColor(): string
@@ -112,47 +117,16 @@ class MisCobrosResource extends Resource
                     ->money('CLP', locale: 'es_CL')
                     ->sortable()
                     ->summarize(Sum::make()->money('CLP', locale: 'es_CL')),
-                TextColumn::make('paid_amount')
-                    ->label('Total aplicado (pagos y ajustes)')
-                    ->money('CLP', locale: 'es_CL')
-                    ->sortable()
-                    ->summarize(Sum::make()->money('CLP', locale: 'es_CL')),
-                TextColumn::make('collection_applied_amount')
-                    ->label('Pagado con recaudaciones')
-                    ->money('CLP', locale: 'es_CL')
-                    ->sortable(),
-                TextColumn::make('non_monetary_applied_amount')
-                    ->label('Aplicado como ajuste no monetario')
-                    ->money('CLP', locale: 'es_CL')
-                    ->sortable(),
-                TextColumn::make('remaining_amount')
-                    ->state(fn (PartnerCharge $record): string => $record->status === ChargeStatus::Consolidated ? '0' : $record->remaining_amount)
-                    ->label('Pendiente')
-                    ->money('CLP', locale: 'es_CL')
-                    ->badge()
-                    ->color(fn (float|string|null $state): string => (float) $state > 0 ? 'danger' : 'success')
-                    ->sortable()
-                    ->summarize(
-                        Sum::make()
-                            ->money('CLP', locale: 'es_CL')
-                            ->query(fn (\Illuminate\Database\Query\Builder $query): \Illuminate\Database\Query\Builder => $query->whereIn('status', [ChargeStatus::Pending->value, ChargeStatus::Partial->value]))
-                    ),
                 TextColumn::make('due_date')
                     ->label('Vencimiento')
                     ->date('d/m/Y')
                     ->badge()
-                    ->color(function (PartnerCharge $record): string {
-                        if ($record->due_date && $record->due_date->isPast() && in_array($record->status, [ChargeStatus::Pending, ChargeStatus::Partial], true)) {
-                            return 'danger';
-                        }
-
-                        return 'gray';
-                    })
+                    ->color('gray')
                     ->sortable(),
                 TextColumn::make('status')
                     ->label('Estado')
                     ->badge()
-                    ->formatStateUsing(fn (PartnerCharge $record): string => ChargeSettlementPresentation::statusLabel($record))
+                    ->formatStateUsing(fn (PartnerCharge $record): string => static::statusLabel($record->status))
                     ->color(fn (ChargeStatus|string $state): string => static::statusColor($state)),
                 TextColumn::make('calculation_type')
                     ->label('Tipo Cálculo')
@@ -160,16 +134,6 @@ class MisCobrosResource extends Resource
                     ->formatStateUsing(fn (ExpenseDistributionType|string $state): string => static::calculationTypeLabel($state)),
             ])
             ->filters([
-                SelectFilter::make('status')
-                    ->label('Estado')
-                    ->multiple()
-                    ->options([
-                        ChargeStatus::Pending->value => 'Pendiente',
-                        ChargeStatus::Partial->value => 'Parcial',
-                        ChargeStatus::Paid->value => 'Saldado (pagos o ajustes)',
-                        ChargeStatus::Cancelled->value => 'Cancelado',
-                        ChargeStatus::Consolidated->value => 'Consolidado',
-                    ]),
                 Filter::make('due_date_range')
                     ->label('Rango vencimiento')
                     ->schema([
@@ -181,11 +145,6 @@ class MisCobrosResource extends Resource
                             ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('due_date', '>=', $date))
                             ->when($data['to'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('due_date', '<=', $date));
                     }),
-                Filter::make('quick_overdue')
-                    ->label('Vencidos')
-                    ->query(fn (Builder $query): Builder => $query
-                        ->whereDate('due_date', '<', now()->toDateString())
-                        ->whereIn('status', [ChargeStatus::Pending->value, ChargeStatus::Partial->value])),
                 Filter::make('quick_this_month')
                     ->label('Este mes')
                     ->query(fn (Builder $query): Builder => $query
@@ -274,9 +233,8 @@ class MisCobrosResource extends Resource
         $status = $state instanceof ChargeStatus ? $state : ChargeStatus::from($state);
 
         return match ($status) {
-            ChargeStatus::Pending => 'Pendiente',
-            ChargeStatus::Partial => 'Parcial',
-            ChargeStatus::Paid => 'Saldado (pagos o ajustes)',
+            ChargeStatus::Pending, ChargeStatus::Partial => 'Emitido',
+            ChargeStatus::Paid => 'Saldado',
             ChargeStatus::Cancelled => 'Cancelado',
             ChargeStatus::Consolidated => 'Consolidado',
         };

@@ -63,4 +63,13 @@ class UserPolicy
     {
         return $user->hasRole('super_admin');
     }
+
+    public function changeAssociatedPassword(User $user, User $model): bool
+    {
+        return $user->hasRole('propietario')
+            && $model->hasRole('propietario')
+            && ! $model->hasAnyRole(['admin', 'super_admin'])
+            && $user->propietario !== null
+            && $model->propietario?->is($user->propietario) === true;
+    }
 }

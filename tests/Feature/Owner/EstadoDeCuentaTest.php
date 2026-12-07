@@ -46,9 +46,9 @@ class EstadoDeCuentaTest extends TestCase
             ->assertSee('Saldo pendiente actual')
             ->assertSee('Mantención de mi comunidad')
             ->assertSee('Mis movimientos')
-            ->assertSee('Tienes 1 cobros vencidos')
+            ->assertDontSee('Tienes 1 cobros vencidos')
             ->assertSee('Comparación mes a mes')
-            ->assertSee('Desglose por categoría')
+            ->assertDontSee('Desglose por categoría')
             ->assertSee('Imprimir / PDF')
             ->assertSee('.fi-main-ctn { display: block !important', false)
             ->assertSee('.os-table tr, .os-sumline { break-inside: avoid; }', false)
@@ -99,7 +99,7 @@ class EstadoDeCuentaTest extends TestCase
         $this->actingAs($user)->get(EstadoDeCuenta::getUrl())
             ->assertOk()
             ->assertSee('Sin movimientos en el período seleccionado.')
-            ->assertSee('No hay deuda pendiente por categoría.')
+            ->assertSee('Total por pagar')
             ->assertDontSee('Ver cobro vencido');
     }
 

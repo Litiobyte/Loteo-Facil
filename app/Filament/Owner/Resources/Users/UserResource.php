@@ -19,15 +19,15 @@ class UserResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-user';
 
-    protected static ?string $navigationLabel = 'Mi perfil';
+    protected static ?string $navigationLabel = 'Datos del propietario';
 
     protected static string|UnitEnum|null $navigationGroup = 'Mis Datos';
 
     protected static ?int $navigationSort = 0;
 
-    protected static ?string $modelLabel = 'Perfil';
+    protected static ?string $modelLabel = 'Datos del propietario';
 
-    protected static ?string $pluralModelLabel = 'Perfiles';
+    protected static ?string $pluralModelLabel = 'Datos del propietario';
 
     public static function form(Schema $schema): Schema
     {

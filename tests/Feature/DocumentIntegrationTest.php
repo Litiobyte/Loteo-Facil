@@ -13,6 +13,7 @@ use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
 use App\Filament\Admin\Widgets\ParticipationHoldingsTable;
 use App\Filament\Owner\Pages\Dashboard;
 use App\Filament\Owner\Resources\Collections\Pages\ViewCollection as OwnerViewCollection;
+use App\Filament\Owner\Resources\Documents\Pages\ManageDocuments as OwnerManageDocuments;
 use App\Filament\Resources\Lotes\Pages\ViewLote;
 use App\Livewire\DocumentManager;
 use App\Models\Collection;
@@ -199,7 +200,13 @@ class DocumentIntegrationTest extends TestCase
         Livewire::test(EditCommunitySettings::class)->assertOk()->assertSeeLivewire(DocumentManager::class);
         $this->actingAs($owner->user);
         Filament::setCurrentPanel(Filament::getPanel('owner'));
-        Livewire::test(Dashboard::class)->assertOk()->assertSeeLivewire(DocumentManager::class);
+        Livewire::test(Dashboard::class)->assertOk()->assertDontSeeLivewire(DocumentManager::class);
+        Livewire::test(OwnerManageDocuments::class)
+            ->assertOk()
+            ->set('activeTab', 'community')
+            ->assertCanSeeTableRecords([$public])
+            ->assertCanNotSeeTableRecords([$private])
+            ->assertSee('reglamento.pdf')->assertDontSee('interno.pdf');
         Livewire::test(DocumentManager::class, ['entity' => $community, 'moduleKey' => 'comunidad'])
             ->assertSee('reglamento.pdf')->assertDontSee('interno.pdf');
         $this->get(route('documents.file', [$public, 'download']))->assertOk();

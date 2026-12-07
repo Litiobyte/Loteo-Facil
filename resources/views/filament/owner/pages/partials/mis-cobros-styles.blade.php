@@ -36,9 +36,9 @@
     .owner-charges .fi-ta { border: 0; box-shadow: none; border-radius: 0; background: var(--oc-white); }
     .owner-charges .fi-ta-content { padding: 0; }
     .oc-list { width: 100%; }
-    .oc-list-head, .oc-charge { display: grid; grid-template-columns: minmax(160px, 2.4fr) minmax(95px, 1fr) repeat(3, minmax(85px, 1fr)) minmax(115px, 1fr) 104px; align-items: center; column-gap: 15px; }
+    .oc-list-head, .oc-charge { display: grid; grid-template-columns: minmax(160px, 2.4fr) minmax(95px, 1fr) minmax(85px, 1fr) minmax(115px, 1fr) 104px; align-items: center; column-gap: 15px; }
     .oc-list-head { padding: 12px 20px; background: var(--oc-bg); border-block: 1px solid var(--oc-line); color: var(--oc-muted); font-size: 11px; font-weight: 700; }
-    .oc-list-head span:nth-child(n+3):nth-child(-n+5) { text-align: right; }
+    .oc-list-head span:nth-child(3) { text-align: right; }
     .oc-charge { padding: 12px 20px; min-height: 70px; border-bottom: 1px solid var(--oc-line); font-size: 12px; }
     .oc-concept { min-width: 0; overflow-wrap: anywhere; }
     .oc-concept h3 { font-size: 13px; font-weight: 650; line-height: 1.35; margin-bottom: 4px; }
@@ -52,7 +52,7 @@
     .oc-footer { padding: 14px 20px; color: var(--oc-muted); font-size: 11px; flex-wrap: wrap; }
     @media (max-width: 1200px) and (min-width: 761px) {
         .oc-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .oc-list-head, .oc-charge { grid-template-columns: minmax(120px, 2fr) 80px repeat(3, minmax(65px, 1fr)) 90px 84px; gap: 8px; padding-inline: 13px; }
+        .oc-list-head, .oc-charge { grid-template-columns: minmax(120px, 2fr) 80px minmax(65px, 1fr) 90px 84px; gap: 8px; padding-inline: 13px; }
         .oc-money, .oc-concept h3 { font-size: 12px; } .oc-charge .oc-button { font-size: 11px; padding-inline: 5px; }
         .owner-charges { padding: 10px; }
     }

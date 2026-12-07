@@ -81,18 +81,16 @@ class NonMonetaryPresentationTest extends TestCase
         $page = Livewire::test(ListMisCobros::class)
             ->assertViewHas('paidTotal', 0.0)
             ->assertViewHas('nonMonetaryTotal', 10000.0)
-            ->assertSee('Ajustado (sin recaudación)')->assertSee('Ajuste no monetario:')
+            ->assertSee('Saldado')->assertDontSee('Ajuste no monetario:')
             ->assertDontSee($other->description);
         Livewire::test(ViewCobro::class, ['record' => $charge->id])
-            ->assertSee('Ajustado (sin recaudación)')->assertSee('Aplicado como ajuste no monetario')
+            ->assertSee('Saldado')->assertDontSee('Aplicado como ajuste no monetario')
             ->assertDontSee('Historial de Recaudaciones');
         $csv = TestResponse::fromBaseResponse($page->instance()->exportCsv())->streamedContent();
         $rows = $this->csvRows($csv, ';');
-        $this->assertSame('Pagado con recaudaciones', $rows[0][6]);
-        $this->assertSame('Aplicado como ajuste no monetario', $rows[0][7]);
-        $this->assertSame(0.0, (float) $rows[1][6]);
-        $this->assertSame(10000.0, (float) $rows[1][7]);
-        $this->assertSame('Ajustado (sin recaudación)', $rows[1][9]);
+        $this->assertSame(["\xEF\xBB\xBF".'ID', 'Concepto', 'Categoría', 'Vencimiento', 'Monto emitido', 'Estado'], $rows[0]);
+        $this->assertSame('Saldado', $rows[1][5]);
+        $this->assertStringNotContainsString('aplicado', $csv);
         $this->assertStringNotContainsString($other->description, $csv);
     }
 
@@ -124,14 +122,14 @@ class NonMonetaryPresentationTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('owner'));
         Livewire::test(EstadoDeCuenta::class)
             ->assertViewHas('resumen', fn (array $summary): bool => $summary['aplicado'] === 2500.0 && $summary['ajustado'] === 7500.0)
-            ->assertSee('Pagado con recaudaciones')
-            ->assertSee('Aplicado como ajuste no monetario')
-            ->assertSee('Los ajustes no monetarios no son pagos ni ingresos de caja.')
-            ->assertSee('Ajuste histórico')
+            ->assertDontSee('Pagado con recaudaciones')
+            ->assertDontSee('Aplicado como ajuste no monetario')
+            ->assertSee('que no son pagos')
+            ->assertDontSee('Ajuste histórico')
             ->call('setQuickFilter', 'this_month')
             ->assertViewHas('resumen', fn (array $summary): bool => $summary['ajustado'] === 7500.0)
             ->assertSee('Imprimir / PDF');
-        Livewire::test(Dashboard::class)->assertSee('Aplicado como ajuste no monetario')
+        Livewire::test(Dashboard::class)->assertDontSee('Aplicado como ajuste no monetario')
             ->assertViewHas('summary', fn (array $summary): bool => $summary['total_applied'] === 2500.0 && $summary['total_non_monetary_applied'] === 7500.0);
     }
 
@@ -159,10 +157,10 @@ class NonMonetaryPresentationTest extends TestCase
         app(HistoricalAdjustmentService::class)->applyCredit($credit, $charge, '2500.00', today()->toDateString(), $this->admin);
         $this->actingAs($this->ownerUser);
         Filament::setCurrentPanel(Filament::getPanel('owner'));
-        Livewire::test(ListMisCobros::class)->assertSee('Parcial · con ajustes')
+        Livewire::test(ListMisCobros::class)->assertSee('Emitido')->assertDontSee('Parcial · con ajustes')
             ->assertViewHas('paidTotal', 0.0)->assertViewHas('nonMonetaryTotal', 2500.0);
-        Livewire::test(EstadoDeCuenta::class)->assertSee('Parcial · con ajustes');
-        Livewire::test(Dashboard::class)->assertSee('Aplicación parcial')->assertDontSee('Pago parcial');
+        Livewire::test(EstadoDeCuenta::class)->assertSee('Emitido')->assertDontSee('Parcial · con ajustes');
+        Livewire::test(Dashboard::class)->assertDontSee('Aplicación parcial')->assertDontSee('Pago parcial');
     }
 
     public function test_projection_is_batched_and_excludes_cancelled_recaudations(): void

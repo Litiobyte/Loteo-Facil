@@ -40,7 +40,7 @@ class MisCobrosResourceTest extends TestCase
 
         $this->get(MisCobrosResource::getUrl())->assertOk()
             ->assertSee('Detalle de mis cobros')->assertSee('Mi cobro vencido')
-            ->assertSee('Vencido · Parcial')->assertSee('Mi cobro consolidado')
+            ->assertSee('Emitido')->assertSee('Mi cobro consolidado')->assertDontSee('Aplicaciones')
             ->assertDontSee('Cobro privado ajeno');
 
         Livewire::test(ListMisCobros::class)
@@ -51,10 +51,6 @@ class MisCobrosResourceTest extends TestCase
             ->assertViewHas('nonMonetaryTotal', 0)
             ->assertViewHas('chargeCount', 3)
             ->assertCanSeeTableRecords([$pending, $consolidated, $paid])
-            ->set('activeTab', 'pending')
-            ->assertCanSeeTableRecords([$pending])
-            ->assertCanNotSeeTableRecords([$consolidated, $paid])
-            ->assertViewHas('chargeCount', 3)
             ->set('activeTab', 'consolidated')
             ->assertCanSeeTableRecords([$consolidated])
             ->assertCanNotSeeTableRecords([$pending, $paid])
@@ -64,7 +60,7 @@ class MisCobrosResourceTest extends TestCase
             ->assertCanNotSeeTableRecords([$consolidated, $paid]);
     }
 
-    public function test_badge_counts_only_positive_unpaid_balances_of_current_owner(): void
+    public function test_badge_warns_about_positive_debt_of_current_owner_only(): void
     {
         [$user, $owner] = $this->createOwner();
         foreach ([
@@ -79,7 +75,7 @@ class MisCobrosResourceTest extends TestCase
         }
         PartnerCharge::factory()->create();
         $this->actingAs($user);
-        $this->assertSame('2', MisCobrosResource::getNavigationBadge());
+        $this->assertSame('Pendiente', MisCobrosResource::getNavigationBadge());
         $this->assertSame('danger', MisCobrosResource::getNavigationBadgeColor());
         [$otherUser] = $this->createOwner();
         $this->actingAs($otherUser);
@@ -104,11 +100,12 @@ class MisCobrosResourceTest extends TestCase
         PartnerCharge::factory()->create(['propietario_id' => $owner->id, 'description' => 'Historial consolidado', 'status' => ChargeStatus::Consolidated]);
         PartnerCharge::factory()->create(['description' => 'Exportación privada ajena']);
         $this->actingAs($user);
-        $page = Livewire::test(ListMisCobros::class)->set('activeTab', 'pending')->searchTable('HYPERLINK');
+        $page = Livewire::test(ListMisCobros::class)->searchTable('HYPERLINK');
         $csv = TestResponse::fromBaseResponse($page->instance()->exportCsv())->streamedContent();
         $this->assertStringContainsString("'=HYPERLINK", $csv);
         $this->assertStringContainsString('15000', $csv);
-        $this->assertStringContainsString('10000', $csv);
+        $this->assertStringNotContainsString('Saldo pendiente', $csv);
+        $this->assertStringNotContainsString('aplicado', $csv);
         $this->assertStringNotContainsString('Historial consolidado', $csv);
         $this->assertStringNotContainsString('Exportación privada ajena', $csv);
         $page->call('exportCsv')->assertFileDownloaded('mis-cobros.csv');
@@ -180,9 +177,9 @@ class MisCobrosResourceTest extends TestCase
 
     public function test_status_label_translation_is_correct(): void
     {
-        $this->assertSame('Pendiente', MisCobrosResource::statusLabel(ChargeStatus::Pending));
-        $this->assertSame('Parcial', MisCobrosResource::statusLabel(ChargeStatus::Partial));
-        $this->assertSame('Saldado (pagos o ajustes)', MisCobrosResource::statusLabel(ChargeStatus::Paid));
+        $this->assertSame('Emitido', MisCobrosResource::statusLabel(ChargeStatus::Pending));
+        $this->assertSame('Emitido', MisCobrosResource::statusLabel(ChargeStatus::Partial));
+        $this->assertSame('Saldado', MisCobrosResource::statusLabel(ChargeStatus::Paid));
         $this->assertSame('Cancelado', MisCobrosResource::statusLabel(ChargeStatus::Cancelled));
     }
 

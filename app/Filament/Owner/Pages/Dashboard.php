@@ -36,7 +36,7 @@ class Dashboard extends \Filament\Pages\Dashboard
 
     public function filterMovements(string $filter): void
     {
-        abort_unless(in_array($filter, ['all', 'charge', 'payment', 'allocation'], true), 422);
+        abort_unless(in_array($filter, ['all', 'charge', 'payment'], true), 422);
 
         $this->movementFilter = $filter;
         $this->movementLimit = 5;
@@ -53,7 +53,7 @@ class Dashboard extends \Filament\Pages\Dashboard
         $settings = CommunitySetting::query()->find(1);
         $statement = $owner ? app(PartnerStatementService::class)->generateStatement($owner) : null;
         $movements = $statement
-            ? $statement['timeline']->filter(fn (array $movement): bool => $this->movementFilter === 'all' || $movement['type'] === $this->movementFilter)
+            ? $statement['timeline']->filter(fn (array $movement): bool => in_array($movement['type'], ['charge', 'payment'], true) && ($this->movementFilter === 'all' || $movement['type'] === $this->movementFilter))
             : collect();
         $pending = $statement
             ? $statement['charges']->filter(fn ($charge): bool => in_array($charge->status->value, ['pending', 'partial'], true) && (float) $charge->remaining_amount > 0)
@@ -61,11 +61,12 @@ class Dashboard extends \Filament\Pages\Dashboard
 
         return [
             'owner' => $owner,
-            'communitySettings' => $settings,
             'communityName' => CommunitySetting::displayName(),
             'usesShares' => $settings?->usesShares() ?? false,
             'usesLots' => $settings?->usesLots() ?? true,
             'summary' => $statement['summary'] ?? [],
+            'amountDue' => max(0, -($statement['summary']['net_balance'] ?? 0)),
+            'creditBalance' => max(0, $statement['summary']['net_balance'] ?? 0),
             'lots' => $statement['lots'] ?? collect(),
             'shares' => $owner?->shareTotals() ?? ['quantity' => '0', 'square_meters' => '0'],
             'pendingCharges' => $pending->sortBy(fn ($charge): string => $charge->due_date?->toDateString() ?? '9999-12-31')->take(4),
