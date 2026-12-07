@@ -42,27 +42,27 @@ class MyCollectionsResourceTest extends TestCase
 
         $this->get(MyCollectionsResource::getUrl())->assertOk()
             ->assertSee('Historial de pagos')->assertSee('MI-ABONO')
-            ->assertSee('¿Qué significa «aplicado»?')->assertDontSee('REFERENCIA-PRIVADA');
+            ->assertSee('Tus pagos registrados reducen el total por pagar.')->assertDontSee('REFERENCIA-PRIVADA')->assertDontSee('Sin aplicar');
 
         Livewire::test(ListMyCollections::class)
             ->assertViewHas('paidTotal', 17000.0)
-            ->assertViewHas('appliedTotal', 9000.0)
+            ->assertViewHas('amountDue', 0)
             ->assertViewHas('availableTotal', 8000.0)
             ->assertViewHas('paymentCount', 4)
             ->assertCanSeeTableRecords([$partial, $full, $pending, $cancelled])
             ->assertCanNotSeeTableRecords([$other])
-            ->set('activeTab', 'applied')
-            ->assertCanSeeTableRecords([$partial, $full])
-            ->assertCanNotSeeTableRecords([$pending, $cancelled])
-            ->set('activeTab', 'available')
-            ->assertCanSeeTableRecords([$partial, $pending])
-            ->assertCanNotSeeTableRecords([$full, $cancelled])
+            ->set('activeTab', 'cancelled')
+            ->assertCanSeeTableRecords([$cancelled])
+            ->assertCanNotSeeTableRecords([$partial, $full, $pending])
+            ->set('activeTab', 'registered')
+            ->assertCanSeeTableRecords([$partial, $full, $pending])
+            ->assertCanNotSeeTableRecords([$cancelled])
             ->searchTable('MI-ABONO')
             ->assertCanSeeTableRecords([$partial])->assertCanNotSeeTableRecords([$pending])
             ->searchTable('Transferencia')->assertCanSeeTableRecords([$partial]);
     }
 
-    public function test_payment_modal_and_direct_detail_show_real_allocations_and_are_scoped(): void
+    public function test_payment_modal_and_direct_detail_hide_allocations_and_are_scoped(): void
     {
         [$user, $owner] = $this->createOwner();
         $payment = Collection::factory()->create(['propietario_id' => $owner->id, 'amount' => 10000, 'notes' => 'Nota real del pago']);
@@ -78,13 +78,14 @@ class MyCollectionsResourceTest extends TestCase
             ->assertSet('mountedActions.0.context.recordKey', (string) $payment->id);
         $modal = $page->instance()->getMountedAction()->getModalContent()->render();
         $this->assertStringContainsString('Nota real del pago', $modal);
-        $this->assertStringContainsString('Cobro de mantención real', $modal);
-        $this->assertStringContainsString('Aplicación del pago', $modal);
+        $this->assertStringNotContainsString('Cobro de mantención real', $modal);
+        $this->assertStringNotContainsString('Aplicación del pago', $modal);
         $this->assertStringNotContainsString('NOTA-PRIVADA', $modal);
         Livewire::test(ListMyCollections::class)
             ->mountTableAction('detail', $other)->assertDontSee('NOTA-PRIVADA');
         $this->get(MyCollectionsResource::getUrl('view', ['record' => $payment]))
-            ->assertOk()->assertSee('Nota real del pago')->assertSee('Cobro de mantención real');
+            ->assertOk()->assertSee('Nota real del pago')->assertDontSee('Cobro de mantención real')->assertDontSee('Aplicación del pago');
+        $this->assertSame(1, $payment->allocations()->count());
         $this->get(MyCollectionsResource::getUrl('view', ['record' => $other]))->assertNotFound();
     }
 
@@ -93,11 +94,11 @@ class MyCollectionsResourceTest extends TestCase
         [$user, $owner] = $this->createOwner();
         $this->actingAs($user);
         Livewire::test(ListMyCollections::class)->assertSee('Sin pagos registrados')
-            ->assertViewHas('paidTotal', 0.0)->assertViewHas('appliedTotal', 0.0)->assertViewHas('availableTotal', 0.0);
+            ->assertViewHas('paidTotal', 0.0)->assertViewHas('amountDue', 0)->assertViewHas('availableTotal', 0);
         $payment = Collection::factory()->create(['propietario_id' => $owner->id]);
         $page = Livewire::test(ListMyCollections::class)->mountTableAction('detail', $payment)
             ->assertSet('mountedActions.0.name', 'detail');
-        $this->assertStringContainsString('No tiene aplicaciones registradas.', $page->instance()->getMountedAction()->getModalContent()->render());
+        $this->assertStringNotContainsString('aplicaciones', $page->instance()->getMountedAction()->getModalContent()->render());
     }
 
     public function test_csv_is_scoped_filtered_and_neutralizes_spreadsheet_formulas(): void
@@ -107,10 +108,12 @@ class MyCollectionsResourceTest extends TestCase
         Collection::factory()->fullyApplied()->create(['propietario_id' => $owner->id, 'reference' => 'OTRO-PAGO']);
         Collection::factory()->create(['reference' => 'REFERENCIA-PRIVADA']);
         $this->actingAs($user);
-        $page = Livewire::test(ListMyCollections::class)->set('activeTab', 'available')->searchTable('MI-FORMULA');
+        $page = Livewire::test(ListMyCollections::class)->set('activeTab', 'registered')->searchTable('MI-FORMULA');
         $csv = TestResponse::fromBaseResponse($page->instance()->exportCsv())->streamedContent();
         $this->assertStringContainsString("'=MI-FORMULA", $csv);
         $this->assertStringContainsString('10000', $csv);
+        $this->assertStringNotContainsString('Aplicado', $csv);
+        $this->assertStringNotContainsString('Sin aplicar', $csv);
         $this->assertStringNotContainsString('OTRO-PAGO', $csv);
         $this->assertStringNotContainsString('REFERENCIA-PRIVADA', $csv);
         $page->call('exportCsv')->assertFileDownloaded('mis-pagos.csv');
@@ -174,16 +177,16 @@ class MyCollectionsResourceTest extends TestCase
 
     public function test_status_label_mapping_is_correct(): void
     {
-        $this->assertSame('Pendiente aplicación', MyCollectionsResource::statusLabel(CollectionStatus::PendingApplication));
-        $this->assertSame('Parcialmente aplicado', MyCollectionsResource::statusLabel(CollectionStatus::PartiallyApplied));
-        $this->assertSame('Totalmente aplicado', MyCollectionsResource::statusLabel(CollectionStatus::FullyApplied));
+        $this->assertSame('Registrado', MyCollectionsResource::statusLabel(CollectionStatus::PendingApplication));
+        $this->assertSame('Registrado', MyCollectionsResource::statusLabel(CollectionStatus::PartiallyApplied));
+        $this->assertSame('Registrado', MyCollectionsResource::statusLabel(CollectionStatus::FullyApplied));
         $this->assertSame('Cancelado', MyCollectionsResource::statusLabel(CollectionStatus::Cancelled));
     }
 
     public function test_status_color_mapping_is_correct(): void
     {
-        $this->assertSame('gray', MyCollectionsResource::statusColor(CollectionStatus::PendingApplication));
-        $this->assertSame('warning', MyCollectionsResource::statusColor(CollectionStatus::PartiallyApplied));
+        $this->assertSame('success', MyCollectionsResource::statusColor(CollectionStatus::PendingApplication));
+        $this->assertSame('success', MyCollectionsResource::statusColor(CollectionStatus::PartiallyApplied));
         $this->assertSame('success', MyCollectionsResource::statusColor(CollectionStatus::FullyApplied));
         $this->assertSame('danger', MyCollectionsResource::statusColor(CollectionStatus::Cancelled));
     }

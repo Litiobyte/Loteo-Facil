@@ -45,11 +45,11 @@ class ListMyCollections extends ListRecords
     {
         return [
             'all' => Tab::make('Todos'),
-            'applied' => Tab::make('Aplicados')->modifyQueryUsing(
-                fn (Builder $query): Builder => $query->where('status', '!=', CollectionStatus::Cancelled)->where('applied_amount', '>', 0),
+            'registered' => Tab::make('Registrados')->modifyQueryUsing(
+                fn (Builder $query): Builder => $query->where('status', '!=', CollectionStatus::Cancelled),
             ),
-            'available' => Tab::make('Sin aplicar')->modifyQueryUsing(
-                fn (Builder $query): Builder => $query->where('status', '!=', CollectionStatus::Cancelled)->where('unapplied_amount', '>', 0),
+            'cancelled' => Tab::make('Cancelados')->modifyQueryUsing(
+                fn (Builder $query): Builder => $query->where('status', CollectionStatus::Cancelled),
             ),
         ];
     }
@@ -58,11 +58,12 @@ class ListMyCollections extends ListRecords
     {
         $owner = Auth::user()?->propietario;
         $balances = app(PartnerBalanceService::class);
+        $summary = $owner ? $balances->getBalanceSummary($owner) : [];
 
         return [
-            'paidTotal' => $owner ? $balances->getTotalCollections($owner) : 0,
-            'appliedTotal' => $owner ? $balances->getTotalApplied($owner) : 0,
-            'availableTotal' => $owner ? $balances->getCreditBalance($owner) : 0,
+            'paidTotal' => $summary['total_collections'] ?? 0,
+            'amountDue' => max(0, -($summary['net_balance'] ?? 0)),
+            'availableTotal' => max(0, $summary['net_balance'] ?? 0),
             'paymentCount' => MyCollectionsResource::getEloquentQuery()->count(),
         ];
     }
@@ -76,14 +77,13 @@ class ListMyCollections extends ListRecords
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'w');
             fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, ['ID', 'Fecha', 'Método', 'Referencia', 'Monto', 'Aplicado', 'Sin aplicar', 'Estado'], ';', '"', '');
+            fputcsv($output, ['ID', 'Fecha', 'Método', 'Referencia', 'Monto', 'Estado'], ';', '"', '');
 
             foreach ($query->lazy(200) as $payment) {
                 $row = [
                     $payment->id, $payment->collection_date?->format('Y-m-d'),
                     MyCollectionsResource::paymentMethodLabel($payment->collection_method),
-                    $payment->reference ?? '', $payment->amount, $payment->applied_amount,
-                    $payment->unapplied_amount, MyCollectionsResource::statusLabel($payment->status),
+                    $payment->reference ?? '', $payment->amount, MyCollectionsResource::statusLabel($payment->status),
                 ];
                 $row = array_map(
                     fn (mixed $value): mixed => is_string($value) && preg_match('/^[\s]*[=+\-@]/u', $value) ? "'".$value : $value,

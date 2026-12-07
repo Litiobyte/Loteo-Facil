@@ -26,7 +26,7 @@
     .owner-payments .fi-ta { border:0; border-radius:0; box-shadow:none; background:var(--op-white); }
     .owner-payments .fi-ta-content { padding:0; }
     .op-list { overflow-x:auto; }
-    .op-list-head,.op-payment { display:grid; grid-template-columns:85px minmax(95px,1fr) minmax(90px,1fr) repeat(3,minmax(75px,.8fr)) minmax(125px,1.2fr) 112px; gap:12px; align-items:center; min-width:890px; padding:14px 21px; }
+    .op-list-head,.op-payment { display:grid; grid-template-columns:85px minmax(95px,1fr) minmax(90px,1fr) minmax(75px,.8fr) minmax(95px,1fr) 112px; gap:12px; align-items:center; min-width:690px; padding:14px 21px; }
     .op-list-head { color:var(--op-muted); background:var(--op-bg); font-size:11px; font-weight:700; border-block:1px solid var(--op-line); }
     .op-payment { font-size:12px; border-bottom:1px solid var(--op-line); }
     .op-reference { overflow-wrap:anywhere; font-family:ui-monospace,monospace; }

@@ -2,10 +2,8 @@
 
 namespace App\Filament\Owner\Resources\Cobros\Pages;
 
-use App\Domain\Charges\Enums\ChargeStatus;
 use App\Filament\Owner\Resources\Cobros\MisCobrosResource;
 use App\Models\PartnerCharge;
-use App\Support\ChargeSettlementPresentation;
 use App\Support\ChileanNumber;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -33,11 +31,8 @@ class ViewCobro extends ViewRecord
                         TextEntry::make('consolidation')->label('Consolidación')->badge()->color('gray')->state(fn (PartnerCharge $record): ?string => MisCobrosResource::consolidationLabel($record)),
                         TextEntry::make('description')->label('Descripción')->placeholder('-'),
                         TextEntry::make('amount')->label('Monto total')->money('CLP', locale: 'es_CL'),
-                        TextEntry::make('paid_amount')->label('Total aplicado (pagos y ajustes)')->money('CLP', locale: 'es_CL'),
-                        TextEntry::make('collection_applied_amount')->label('Pagado con recaudaciones')->money('CLP', locale: 'es_CL'),
-                        TextEntry::make('non_monetary_applied_amount')->label('Aplicado como ajuste no monetario')->money('CLP', locale: 'es_CL'),
-                        TextEntry::make('remaining_amount')->label('Pendiente')->state(fn (PartnerCharge $record): string => $record->status === ChargeStatus::Consolidated ? '0' : $record->remaining_amount)->money('CLP', locale: 'es_CL'),
-                        TextEntry::make('status')->label('Estado')->badge()->formatStateUsing(fn (PartnerCharge $record): string => ChargeSettlementPresentation::statusLabel($record))->color(fn ($state): string => MisCobrosResource::statusColor($state)),
+                        TextEntry::make('status')->label('Estado')->badge()->formatStateUsing(fn (PartnerCharge $record): string => MisCobrosResource::statusLabel($record->status))->color(fn ($state): string => MisCobrosResource::statusColor($state)),
+                        TextEntry::make('account_note')->label('Mi saldo actual')->state('Este es el monto original del cobro. Consulta el total por pagar en tu estado de cuenta, donde ya se consideran tus pagos.')->columnSpanFull(),
                         TextEntry::make('due_date')->label('Fecha vencimiento')->date('d/m/Y'),
                         TextEntry::make('created_at')->label('Fecha creación')->dateTime('d/m/Y H:i'),
                     ]),
@@ -75,19 +70,6 @@ class ViewCobro extends ViewRecord
                                 TextEntry::make('source_charge_id')->label('Cobro original'),
                                 TextEntry::make('transferred_amount')->label('Saldo transferido')->money('CLP', locale: 'es_CL'),
                             ])->columns(2),
-                    ]),
-                Section::make('Historial de Recaudaciones')
-                    ->hidden(fn (PartnerCharge $record): bool => $record->allocations->isEmpty())
-                    ->schema([
-                        RepeatableEntry::make('allocations')
-                            ->label('Aplicaciones')
-                            ->schema([
-                                TextEntry::make('payment.collection_date')->label('Fecha pago')->date('d/m/Y'),
-                                TextEntry::make('payment.collection_method')->label('Método')->badge()->formatStateUsing(fn ($state): string => $state?->getLabel() ?? '-'),
-                                TextEntry::make('amount')->label('Monto aplicado')->money('CLP', locale: 'es_CL'),
-                                TextEntry::make('allocated_at')->label('Fecha aplicación')->dateTime('d/m/Y H:i'),
-                            ])
-                            ->columns(4),
                     ]),
             ]);
     }

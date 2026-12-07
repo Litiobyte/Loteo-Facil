@@ -51,8 +51,10 @@ class DashboardTest extends TestCase
             ->assertSee('Mantención propia')
             ->assertSee('MI-LOTE')
             ->assertSee('Saldo a favor')
-            ->assertSee('Balance neto')
-            ->assertSee('Estimación próximo pago')
+            ->assertSee('Total por pagar')
+            ->assertDontSee('Estimación próximo pago')
+            ->assertDontSee('Documentos comunitarios')
+            ->assertDontSee('Documentos y comprobantes')
             ->assertDontSee('Cobro privado ajeno')
             ->assertDontSee('Asamblea de propietarios');
     }
@@ -188,7 +190,7 @@ class DashboardTest extends TestCase
             ->assertSee('PAGO-PROPIO')
             ->assertDontSee('PAGO-AJENO')
             ->call('filterMovements', 'allocation')
-            ->assertSee('No hay movimientos para este filtro.');
+            ->assertStatus(422);
     }
 
     public function test_pending_list_excludes_paid_cancelled_and_consolidated_charges(): void
@@ -204,11 +206,11 @@ class DashboardTest extends TestCase
         Livewire::test(Dashboard::class)
             ->assertViewHas('pendingCount', 2)
             ->assertViewHas('pendingCharges', fn ($rows): bool => $rows->first()->description === 'Pendiente con fecha')
-            ->assertSee('Vencido')
-            ->assertSee('Sin fecha de vencimiento');
+            ->assertDontSee('Aplicación parcial')
+            ->assertSee('Tus pagos registrados ya están considerados en el saldo');
     }
 
-    public function test_navigation_badge_counts_only_own_pending_and_partial_charges_with_balance(): void
+    public function test_navigation_badge_warns_only_about_own_account_debt(): void
     {
         [$user, $owner] = $this->createOwner();
         PartnerCharge::factory()->create(['propietario_id' => $owner->id]);
@@ -225,11 +227,11 @@ class DashboardTest extends TestCase
         PartnerCharge::factory()->create();
         $this->actingAs($user);
 
-        $this->assertSame('2', MisCobrosResource::getNavigationBadge());
+        $this->assertSame('Pendiente', MisCobrosResource::getNavigationBadge());
         $this->assertSame('danger', MisCobrosResource::getNavigationBadgeColor());
         $item = collect(Filament::getNavigation())->flatMap(fn ($group) => $group->getItems())
             ->first(fn ($item): bool => $item->getLabel() === 'Mis cobros');
-        $this->assertSame('2', $item->getBadge());
+        $this->assertSame('Pendiente', $item->getBadge());
         $this->assertSame('danger', $item->getBadgeColor());
         Livewire::test(Dashboard::class)->assertViewHas('pendingCount', 2);
     }

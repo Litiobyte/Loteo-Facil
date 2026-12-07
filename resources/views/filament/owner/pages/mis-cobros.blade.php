@@ -14,10 +14,10 @@
 
         <section class="oc-metrics" aria-label="Resumen de cobros">
             @foreach ([
-                ['Saldo pendiente', $pendingBalance, $pendingCount.' cobros con saldo por pagar', 'heroicon-o-exclamation-circle'],
+                ['Total por pagar', $pendingBalance, 'Saldo actual considerando tus pagos registrados', 'heroicon-o-exclamation-circle'],
                 ['Total emitido', $issuedTotal, 'Incluye cobros consolidados del historial', 'heroicon-o-document-text'],
-                ['Pagado con recaudaciones', $paidTotal, 'Recaudaciones aplicadas a cobros · sin ajustes', 'heroicon-o-check'],
-                ['Aplicado como ajuste no monetario', $nonMonetaryTotal, 'No representa dinero recibido ni ingreso de caja', 'heroicon-o-document-check'],
+                ['Total pagado', $paidTotal, 'Pagos registrados, sin cancelados', 'heroicon-o-check'],
+                ['Saldo a favor', $creditBalance, 'Excedente después de cubrir tu deuda', 'heroicon-o-banknotes'],
             ] as [$label, $value, $hint, $icon])
                 <article class="oc-metric {{ $loop->first ? 'oc-warning' : '' }}">
                     <div class="oc-metric-top"><span>{{ $label }}</span><span class="oc-symbol"><x-filament::icon :icon="$icon" /></span></div>
@@ -31,9 +31,9 @@
         @endif
 
         <section class="oc-panel" aria-label="Listado de cobros">
-            <div class="oc-panel-head"><div><h2>Detalle de mis cobros</h2><p class="oc-muted">Consulta el estado y los importes de cada obligación.</p></div><span class="oc-muted">{{ $chargeCount }} cobros registrados</span></div>
+            <div class="oc-panel-head"><div><h2>Detalle de mis cobros</h2><p class="oc-muted">Los montos son los originales de cada cobro, no tu deuda actual. Tus pagos se descuentan del total por pagar.</p></div><span class="oc-muted">{{ $chargeCount }} cobros registrados</span></div>
             <div class="oc-tools" aria-label="Filtrar cobros">
-                @foreach (['all' => 'Todos', 'pending' => 'Pendientes', 'consolidated' => 'Consolidados'] as $key => $label)
+                @foreach (['all' => 'Todos', 'consolidated' => 'Consolidados'] as $key => $label)
                     <button type="button" wire:click="$set('activeTab', '{{ $key }}')" aria-pressed="{{ $activeTab === $key ? 'true' : 'false' }}">{{ $label }}</button>
                 @endforeach
             </div>

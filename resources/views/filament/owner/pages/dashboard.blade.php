@@ -8,11 +8,6 @@
 @use(Illuminate\Support\Number)
 
 <x-filament-panels::page>
-    @if ($owner && $communitySettings)
-        <x-filament::section heading="Documentos comunitarios">
-            @livewire('document-manager', ['entity' => $communitySettings, 'moduleKey' => 'comunidad'], key('community-documents'))
-        </x-filament::section>
-    @endif
     @include('filament.owner.pages.partials.dashboard-styles')
 
     <div class="owner-dashboard">
@@ -43,22 +38,15 @@
         @else
             <section class="od-stats" aria-label="Resumen de mi situación">
                 <article class="od-stat">
-                    <div class="od-stat-top"><span>Saldo pendiente</span><span class="od-stat-icon od-warning"><x-filament::icon icon="heroicon-o-wallet" /></span></div>
-                    <p class="od-number">{{ Number::currency($summary['pending_balance'], 'CLP', locale: 'es_CL') }}</p>
-                    <p class="od-small">{{ $pendingCount }} cobros por pagar</p>
+                    <div class="od-stat-top"><span>Total por pagar</span><span class="od-stat-icon od-warning"><x-filament::icon icon="heroicon-o-wallet" /></span></div>
+                    <p class="od-number">{{ Number::currency($amountDue, 'CLP', locale: 'es_CL') }}</p>
+                    <p class="od-small">Saldo actual considerando tus pagos registrados</p>
                 </article>
                 <article class="od-stat">
                     <div class="od-stat-top"><span>Total pagado</span><span class="od-stat-icon od-success"><x-filament::icon icon="heroicon-o-check-circle" /></span></div>
                     <p class="od-number">{{ Number::currency($summary['total_collections'], 'CLP', locale: 'es_CL') }}</p>
                     <p class="od-small">Recaudaciones registradas, sin anuladas</p>
                 </article>
-                @if ($summary['total_non_monetary_applied'] > 0)
-                    <article class="od-stat">
-                        <div class="od-stat-top"><span>Aplicado como ajuste no monetario</span><span class="od-stat-icon"><x-filament::icon icon="heroicon-o-document-check" /></span></div>
-                        <p class="od-number">{{ Number::currency($summary['total_non_monetary_applied'], 'CLP', locale: 'es_CL') }}</p>
-                        <p class="od-small">No es pago con recaudaciones ni ingreso de caja</p>
-                    </article>
-                @endif
                 @if ($usesShares)
                     <article class="od-stat">
                         <div class="od-stat-top"><span>Mis acciones</span><span class="od-stat-icon"><x-filament::icon icon="heroicon-o-chart-pie" /></span></div>
@@ -73,55 +61,35 @@
                         <p class="od-small">Asignaciones activas</p>
                     </article>
                 @endif
-                @if (! ($usesShares && $usesLots))
                     <article class="od-stat">
                         <div class="od-stat-top"><span>Saldo a favor</span><span class="od-stat-icon od-success"><x-filament::icon icon="heroicon-o-banknotes" /></span></div>
-                        <p class="od-number">{{ Number::currency($summary['credit_balance'], 'CLP', locale: 'es_CL') }}</p>
-                        <p class="od-small">Disponible para aplicar a cobros</p>
+                        <p class="od-number">{{ Number::currency($creditBalance, 'CLP', locale: 'es_CL') }}</p>
+                        <p class="od-small">Excedente después de cubrir tu deuda</p>
                     </article>
-                @endif
             </section>
-
-            @livewire(\App\Filament\Owner\Widgets\OverdueAlertsWidget::class)
 
             <div class="od-main">
                 <div class="od-column">
                     <section class="od-panel" aria-labelledby="od-due-title">
                         <div class="od-panel-head">
-                            <div><h2 id="od-due-title">Próximos vencimientos</h2><p>Revisa tus cobros y fechas de pago</p></div>
+                            <div><h2 id="od-due-title">Mi cuenta</h2><p>Tus pagos registrados ya están considerados en el saldo</p></div>
                             <a class="od-link" href="{{ MisCobrosResource::getUrl() }}">Ver mis cobros →</a>
                         </div>
                         <div class="od-panel-body">
-                            @forelse ($pendingCharges as $charge)
-                                <a class="od-due" href="{{ MisCobrosResource::getUrl('view', ['record' => $charge]) }}">
-                                    <div class="od-due-left">
-                                        <div class="od-date-tile">
-                                            <span>{{ $charge->due_date?->locale('es')->translatedFormat('M') ?? 'Sin' }}</span>
-                                            <strong>{{ $charge->due_date?->format('d') ?? '—' }}</strong>
-                                        </div>
-                                        <div><strong>{{ $charge->description ?: 'Cobro #'.$charge->id }}</strong><p class="od-small">{{ $charge->due_date ? 'Vence el '.$charge->due_date->format('d/m/Y') : 'Sin fecha de vencimiento' }}</p></div>
-                                    </div>
-                                    <div class="od-due-right">
-                                        <strong>{{ Number::currency((float) $charge->remaining_amount, 'CLP', locale: 'es_CL') }}</strong>
-                                        <span class="od-tag {{ $charge->due_date?->isBefore(today()) ? 'od-danger' : 'od-warning' }}">{{ $charge->due_date?->isBefore(today()) ? 'Vencido' : ($charge->status->value === 'partial' ? 'Aplicación parcial' : 'Pendiente') }}</span>
-                                    </div>
-                                </a>
-                            @empty
-                                <p class="od-empty">No tienes cobros pendientes.</p>
-                            @endforelse
-                            <p class="od-note">Saldo a favor: <strong>{{ Number::currency($summary['credit_balance'], 'CLP', locale: 'es_CL') }}</strong> · Balance neto: <strong>{{ Number::currency($summary['net_balance'], 'CLP', locale: 'es_CL') }}</strong></p>
+                            <p class="od-note">{{ $amountDue > 0 ? 'Total por pagar' : 'No tienes saldo por pagar' }}: <strong>{{ Number::currency($amountDue, 'CLP', locale: 'es_CL') }}</strong></p>
+                            <p class="od-note">Consulta tus cobros y pagos en el estado de cuenta.</p>
                         </div>
                     </section>
 
                     <section class="od-panel" aria-labelledby="od-movements-title">
                         <div class="od-panel-head">
-                            <div><h2 id="od-movements-title">Mis movimientos</h2><p>Historial de cobros, pagos y aplicaciones</p></div>
+                            <div><h2 id="od-movements-title">Mis movimientos</h2><p>Historial de cobros y pagos</p></div>
                             <a class="od-link" href="{{ EstadoDeCuenta::getUrl() }}">Estado de cuenta →</a>
                         </div>
                         <div class="od-panel-body">
                             <div class="od-toolbar">
                                 <div class="od-filters" role="group" aria-label="Filtrar movimientos">
-                                    @foreach (['all' => 'Todos', 'charge' => 'Cobros', 'payment' => 'Pagos', 'allocation' => 'Aplicaciones'] as $key => $label)
+                                    @foreach (['all' => 'Todos', 'charge' => 'Cobros', 'payment' => 'Pagos'] as $key => $label)
                                         <button type="button" wire:click="filterMovements('{{ $key }}')" aria-pressed="{{ $movementFilter === $key ? 'true' : 'false' }}">{{ $label }}</button>
                                     @endforeach
                                 </div>
@@ -135,7 +103,7 @@
                                             <tr wire:key="movement-{{ $movement['type'] }}-{{ $movement['related_id'] }}">
                                                 <td class="od-date">{{ $movement['date_label'] ?? $movement['date']?->format('d/m/Y') ?? 'Desconocida' }}</td>
                                                 <td>{{ $movement['description'] }}</td>
-                                                <td><span class="od-tag {{ $movement['type'] === 'payment' ? 'od-success' : '' }}">{{ ['charge' => 'Cobro', 'payment' => 'Pago', 'allocation' => 'Aplicación', 'historical_adjustment' => 'Ajuste histórico'][$movement['type']] }}</span></td>
+                                                <td><span class="od-tag {{ $movement['type'] === 'payment' ? 'od-success' : '' }}">{{ $movement['type'] === 'payment' ? 'Pago' : 'Cobro' }}{{ $movement['status'] === 'cancelled' ? ' (cancelado)' : '' }}</span></td>
                                                 <td class="od-sum">{{ Number::currency($movement['amount'], 'CLP', locale: 'es_CL') }}</td>
                                             </tr>
                                         @empty
@@ -152,7 +120,6 @@
                             </div>
                         </div>
                     </section>
-                    @livewire(\App\Filament\Owner\Widgets\NextCollectionEstimateWidget::class)
                 </div>
 
                 <div class="od-column">

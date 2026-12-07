@@ -51,7 +51,6 @@ class MyCollectionsResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['allocations.charge']))
             ->defaultSort('collection_date', 'desc')
             ->columns([
                 TextColumn::make('id')
@@ -73,25 +72,6 @@ class MyCollectionsResource extends Resource
                     ->money('CLP', locale: 'es_CL')
                     ->sortable()
                     ->summarize(Sum::make()->money('CLP', locale: 'es_CL')),
-                TextColumn::make('applied_amount')
-                    ->label('Aplicado')
-                    ->money('CLP', locale: 'es_CL')
-                    ->sortable()
-                    ->summarize(Sum::make()->money('CLP', locale: 'es_CL')),
-                TextColumn::make('unapplied_amount')
-                    ->label('No Aplicado')
-                    ->money('CLP', locale: 'es_CL')
-                    ->badge()
-                    ->color(fn (float|string|null $state): string => (float) $state > 0 ? 'success' : 'gray')
-                    ->formatStateUsing(function (Collection $record): string {
-                        if ((float) $record->unapplied_amount > 0) {
-                            return '$'.number_format((float) $record->unapplied_amount, 0, ',', '.').' (Saldo a favor)';
-                        }
-
-                        return '$'.number_format((float) $record->unapplied_amount, 0, ',', '.');
-                    })
-                    ->sortable()
-                    ->summarize(Sum::make()->money('CLP', locale: 'es_CL')),
                 TextColumn::make('status')
                     ->label('Estado')
                     ->badge()
@@ -106,15 +86,6 @@ class MyCollectionsResource extends Resource
                     ->limit(40),
             ])
             ->filters([
-                SelectFilter::make('status')
-                    ->label('Estado')
-                    ->multiple()
-                    ->options([
-                        CollectionStatus::PendingApplication->value => 'Pendiente aplicación',
-                        CollectionStatus::PartiallyApplied->value => 'Parcialmente aplicado',
-                        CollectionStatus::FullyApplied->value => 'Totalmente aplicado',
-                        CollectionStatus::Cancelled->value => 'Cancelado',
-                    ]),
                 SelectFilter::make('collection_method')
                     ->label('Método de pago')
                     ->multiple()
@@ -151,7 +122,7 @@ class MyCollectionsResource extends Resource
                     ->authorize(fn (Collection $record): bool => static::canView($record))
                     ->modalHeading('Detalle del pago')
                     ->modalContent(fn (Collection $record) => view('filament.owner.pages.partials.mis-pagos-detail', [
-                        'payment' => $record->loadMissing('allocations.charge'),
+                        'payment' => $record,
                     ]))
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Cerrar'),
@@ -211,23 +182,13 @@ class MyCollectionsResource extends Resource
     {
         $status = $state instanceof CollectionStatus ? $state : CollectionStatus::from($state);
 
-        return match ($status) {
-            CollectionStatus::PendingApplication => 'Pendiente aplicación',
-            CollectionStatus::PartiallyApplied => 'Parcialmente aplicado',
-            CollectionStatus::FullyApplied => 'Totalmente aplicado',
-            CollectionStatus::Cancelled => 'Cancelado',
-        };
+        return $status === CollectionStatus::Cancelled ? 'Cancelado' : 'Registrado';
     }
 
     public static function statusColor(CollectionStatus|string $state): string
     {
         $status = $state instanceof CollectionStatus ? $state : CollectionStatus::from($state);
 
-        return match ($status) {
-            CollectionStatus::PendingApplication => 'gray',
-            CollectionStatus::PartiallyApplied => 'warning',
-            CollectionStatus::FullyApplied => 'success',
-            CollectionStatus::Cancelled => 'danger',
-        };
+        return $status === CollectionStatus::Cancelled ? 'danger' : 'success';
     }
 }

@@ -137,8 +137,8 @@ class EstadoDeCuenta extends Page implements HasTable
             'pagado' => (float) $summary['total_collections'],
             'aplicado' => (float) $summary['total_applied'],
             'ajustado' => (float) $summary['total_non_monetary_applied'],
-            'pendiente' => (float) $summary['pending_balance'],
-            'disponible' => (float) $summary['credit_balance'],
+            'pendiente' => max(0, -(float) $summary['net_balance']),
+            'disponible' => max(0, (float) $summary['net_balance']),
             'balance' => (float) $summary['net_balance'],
         ];
 
@@ -170,7 +170,8 @@ class EstadoDeCuenta extends Page implements HasTable
             'pendingCharges' => $pendingCharges,
             'resumen' => $resumen,
             'desglose' => $desglose,
-            'timeline' => $statement['timeline']->take(20),
+            'timeline' => $statement['timeline']->whereIn('type', ['charge', 'payment'])->take(20),
+            'movementCount' => $statement['timeline']->whereIn('type', ['charge', 'payment'])->count(),
             'monthComparison' => $this->monthComparison,
             'periodPaid' => (float) $statement['collections']->where('status.value', '!=', 'cancelled')->sum('amount'),
         ];
@@ -184,8 +185,6 @@ class EstadoDeCuenta extends Page implements HasTable
 
                 $query = ChargeSettlementPresentation::withAmounts(PartnerCharge::query())
                     ->where('propietario_id', $propietarioId)
-                    ->whereIn('status', [ChargeStatus::Pending, ChargeStatus::Partial])
-                    ->where('remaining_amount', '>', 0)
                     ->orderBy('due_date');
 
                 return $query;
@@ -200,10 +199,6 @@ class EstadoDeCuenta extends Page implements HasTable
                     ->label('Monto original')
                     ->money('CLP', locale: 'es_CL')
                     ->sortable(),
-                TextColumn::make('remaining_amount')
-                    ->label('Por pagar')
-                    ->money('CLP', locale: 'es_CL')
-                    ->sortable(),
                 TextColumn::make('due_date')
                     ->label('Vencimiento')
                     ->date('d/m/Y')
@@ -211,7 +206,7 @@ class EstadoDeCuenta extends Page implements HasTable
                 TextColumn::make('status')
                     ->label('Estado')
                     ->badge()
-                    ->formatStateUsing(fn (PartnerCharge $record): string => ChargeSettlementPresentation::statusLabel($record))
+                    ->formatStateUsing(fn (PartnerCharge $record): string => MisCobrosResource::statusLabel($record->status))
                     ->color(function (ChargeStatus|string $state): string {
                         $status = $state instanceof ChargeStatus ? $state : ChargeStatus::from($state);
 
