@@ -57,6 +57,7 @@ class HistoricalReconciliationService
             ->where('evidence_status', HistoricalEvidenceState::PendingVerification->value)
             ->selectRaw('count(*) as count, coalesce(sum(amount), 0) as amount')->first();
         $recognized = Collection::query()
+            ->confirmed()
             ->where('propietario_id', $owner->id)
             ->where('evidence_status', HistoricalEvidenceState::Recognized->value)
             ->selectRaw('count(*) as count, coalesce(sum(amount), 0) as amount')->first();
@@ -76,6 +77,7 @@ class HistoricalReconciliationService
             'total_applied' => $this->balances->getTotalApplied($owner),
             'total_non_monetary_applied' => $this->balances->getTotalNonMonetaryApplied($owner),
             'unapplied_collections' => round((float) Collection::query()
+                ->confirmed()
                 ->where('propietario_id', $owner->id)
                 ->whereNotIn('status', ['cancelled'])
                 ->sum('unapplied_amount'), 2),
@@ -340,6 +342,7 @@ class HistoricalReconciliationService
                         'source' => (string) $item->source,
                     ])->all(),
                 'recognized_collections' => Collection::query()
+                    ->confirmed()
                     ->where('propietario_id', $owner->id)
                     ->where('evidence_status', HistoricalEvidenceState::Recognized->value)
                     ->get(['id', 'amount', 'collection_date', 'reference'])

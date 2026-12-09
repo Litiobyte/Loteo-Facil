@@ -132,7 +132,7 @@ class DashboardTest extends TestCase
     }
 
     #[DataProvider('communityLogos')]
-    public function test_community_name_is_visible_only_with_default_logo_in_owner_panel(?string $path, bool $exists, bool $showName): void
+    public function test_community_name_is_visible_in_owner_panel(?string $path, bool $exists, bool $showName): void
     {
         Storage::fake('documents');
         if ($exists) {
@@ -165,7 +165,7 @@ class DashboardTest extends TestCase
 
         return [
             'default' => [null, false, true],
-            'custom' => [$validPath, true, false],
+            'custom' => [$validPath, true, true],
             'missing file falls back' => [$validPath, false, true],
             'invalid path falls back' => ['community-logos/invalid.png', true, true],
         ];

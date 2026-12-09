@@ -10,6 +10,7 @@ use App\Filament\Admin\Widgets\LatestCollectionsTableWidget;
 use App\Filament\Admin\Widgets\LotsSummaryStatWidget;
 use App\Filament\Admin\Widgets\OverduePortfolioStatWidget;
 use App\Filament\Admin\Widgets\OwnersOnTimeStatWidget;
+use App\Filament\Admin\Widgets\PendingCollectionsWidget;
 use App\Filament\Admin\Widgets\PendingPortfolioStatWidget;
 use App\Filament\Admin\Widgets\TopDelinquentOwnersWidget;
 use App\Filament\Admin\Widgets\TotalOwnersStatWidget;
@@ -69,14 +70,6 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::HEAD_END,
                 fn (): string => view('filament.branding.design-tokens')->render(),
             )
-            ->renderHook(
-                PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
-                fn (): string => view('filament.auth.switch-login-link', [
-                    'label' => 'Eres propietario?',
-                    'linkText' => 'Ingresar aqui',
-                    'routeName' => 'filament.owner.auth.login',
-                ])->render(),
-            )
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
@@ -95,6 +88,7 @@ class AdminPanelProvider extends PanelProvider
                 LotsSummaryStatWidget::class,
                 CollectionsTrendChartWidget::class,
                 TopDelinquentOwnersWidget::class,
+                PendingCollectionsWidget::class,
                 LatestCollectionsTableWidget::class,
             ])
             ->sidebarWidth('15rem')

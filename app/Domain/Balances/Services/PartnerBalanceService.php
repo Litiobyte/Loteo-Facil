@@ -29,6 +29,7 @@ class PartnerBalanceService
     public function getCreditBalance(Propietario $propietario): float
     {
         $credit = Collection::query()
+            ->confirmed()
             ->where('propietario_id', $propietario->id)
             ->whereIn('status', ['pending_application', 'partially_applied'])
             ->sum('unapplied_amount');
@@ -62,6 +63,7 @@ class PartnerBalanceService
     public function getTotalCollections(Propietario $propietario): float
     {
         $total = Collection::query()
+            ->confirmed()
             ->where('propietario_id', $propietario->id)
             ->whereNotIn('status', ['cancelled'])
             ->sum('amount');
@@ -75,6 +77,7 @@ class PartnerBalanceService
     public function getTotalApplied(Propietario $propietario): float
     {
         $total = Collection::query()
+            ->confirmed()
             ->where('propietario_id', $propietario->id)
             ->whereNotIn('status', ['cancelled'])
             ->sum('applied_amount');
@@ -165,6 +168,7 @@ class PartnerBalanceService
         $totalCollections = $this->getTotalCollections($propietario);
         $totalApplied = $this->getTotalApplied($propietario);
         $totalUnapplied = Collection::query()
+            ->confirmed()
             ->where('propietario_id', $propietario->id)
             ->whereNotIn('status', ['cancelled'])
             ->sum('unapplied_amount');

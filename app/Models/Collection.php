@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Accounting\Services\MonthlyClosingService;
+use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Domain\Imports\Enums\HistoricalEvidenceState;
@@ -36,6 +37,11 @@ class Collection extends Model
         'notes',
         'evidence_status',
         'status',
+        'confirmation_status',
+        'submitted_by_owner',
+        'rejection_reason',
+        'reviewed_by',
+        'reviewed_at',
         'created_by',
     ];
 
@@ -44,6 +50,8 @@ class Collection extends Model
         'applied_amount' => 0,
         'unapplied_amount' => 0,
         'status' => CollectionStatus::PendingApplication->value,
+        'confirmation_status' => CollectionConfirmationStatus::Confirmed->value,
+        'submitted_by_owner' => false,
     ];
 
     /**
@@ -58,6 +66,9 @@ class Collection extends Model
             'collection_date' => 'date',
             'collection_method' => CollectionMethod::class,
             'status' => CollectionStatus::class,
+            'confirmation_status' => CollectionConfirmationStatus::class,
+            'submitted_by_owner' => 'boolean',
+            'reviewed_at' => 'datetime',
             'evidence_status' => HistoricalEvidenceState::class,
         ];
     }
@@ -77,11 +88,28 @@ class Collection extends Model
                 'reference' => ['nullable', 'string', 'max:255'],
                 'notes' => ['nullable', 'string'],
                 'status' => ['required', Rule::in(array_column(CollectionStatus::cases(), 'value'))],
+                'confirmation_status' => ['required', Rule::in(array_column(CollectionConfirmationStatus::cases(), 'value'))],
+                'submitted_by_owner' => ['boolean'],
+                'rejection_reason' => ['nullable', 'string'],
+                'reviewed_by' => ['nullable', 'exists:users,id'],
+                'reviewed_at' => ['nullable', 'date'],
                 'created_by' => ['nullable', 'exists:users,id'],
             ]);
 
             if ($validator->fails()) {
                 throw new ValidationException($validator);
+            }
+
+            if (! $payment->exists && $payment->submitted_by_owner && $payment->confirmation_status !== CollectionConfirmationStatus::Pending) {
+                throw new DomainException('Los pagos enviados por el socio deben quedar pendientes de confirmación.');
+            }
+
+            if ($payment->confirmation_status === CollectionConfirmationStatus::Rejected && trim((string) $payment->rejection_reason) === '') {
+                throw new DomainException('Debe indicar el motivo de rechazo del pago.');
+            }
+
+            if ($payment->confirmation_status !== CollectionConfirmationStatus::Rejected) {
+                $payment->rejection_reason = null;
             }
 
             $closingService = app(MonthlyClosingService::class);
@@ -96,6 +124,17 @@ class Collection extends Model
 
             /** @var self $original */
             $original = self::query()->findOrFail($payment->id);
+
+            if ($original->confirmation_status === CollectionConfirmationStatus::Rejected) {
+                $dirty = array_keys($payment->getDirty());
+                $blockedAttributes = array_diff($dirty, ['updated_at']);
+
+                if ($blockedAttributes !== []) {
+                    throw new DomainException('No se puede editar un pago rechazado.');
+                }
+
+                return;
+            }
 
             if ($original->status === CollectionStatus::Cancelled) {
                 $dirty = array_keys($payment->getDirty());
@@ -168,5 +207,23 @@ class Collection extends Model
     protected function byPropietario(Builder $query, int $propietarioId): void
     {
         $query->where('propietario_id', $propietarioId);
+    }
+
+    #[Scope]
+    protected function confirmed(Builder $query): void
+    {
+        $query->where('confirmation_status', CollectionConfirmationStatus::Confirmed->value);
+    }
+
+    #[Scope]
+    protected function pendingConfirmation(Builder $query): void
+    {
+        $query->where('confirmation_status', CollectionConfirmationStatus::Pending->value);
+    }
+
+    #[Scope]
+    protected function rejected(Builder $query): void
+    {
+        $query->where('confirmation_status', CollectionConfirmationStatus::Rejected->value);
     }
 }

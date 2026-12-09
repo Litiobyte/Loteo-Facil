@@ -9,8 +9,9 @@
         @foreach ([
             'Método' => MyCollectionsResource::paymentMethodLabel($payment->collection_method),
             'Referencia' => $payment->reference ?? 'Sin referencia',
-            'Estado' => MyCollectionsResource::statusLabel($payment->status),
+            'Estado' => MyCollectionsResource::confirmationLabel($payment->confirmation_status),
             'Notas' => $payment->notes ?? 'Sin notas adicionales',
+            'Motivo de rechazo' => $payment->rejection_reason ?? '-',
         ] as $label => $value)
             <div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
         @endforeach

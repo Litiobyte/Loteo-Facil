@@ -19,7 +19,7 @@
                     'proportional_by_hectares' => 'El reparto considera la superficie de los lotes de cada propietario.',
                     'proportional_by_shares' => 'El reparto considera las acciones de cada propietario.',
                     'proportional_by_equivalent_area' => 'El reparto considera la superficie equivalente de las participaciones.',
-                    'manual' => 'La distribución manual aún no está implementada. Esta opción no genera cobros automáticos.',
+                    'manual' => 'Asigna un monto exacto a cada socio activo. La suma debe coincidir con el total del gasto.',
                     default => '',
                 } }}</p>
             </div>

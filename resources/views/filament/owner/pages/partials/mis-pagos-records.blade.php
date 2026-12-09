@@ -9,7 +9,7 @@
             <div class="op-method">{{ MyCollectionsResource::paymentMethodLabel($payment->collection_method) }}</div>
             <div class="op-reference"><span class="op-mobile-label">Ref. </span>{{ $payment->reference ?? 'Sin referencia' }}</div>
             <div class="op-money"><span class="op-mobile-label">Monto</span>{{ Number::currency($payment->amount, 'CLP', locale: 'es_CL') }}</div>
-            <div class="op-status"><span class="op-pill op-{{ MyCollectionsResource::statusColor($payment->status) }}">{{ MyCollectionsResource::statusLabel($payment->status) }}</span></div>
+            <div class="op-status"><span class="op-pill op-{{ MyCollectionsResource::confirmationColor($payment->confirmation_status) }}">{{ MyCollectionsResource::confirmationLabel($payment->confirmation_status) }}</span></div>
             <button type="button" class="op-button" wire:click="mountTableAction('detail', '{{ $payment->getKey() }}')" aria-label="Ver detalle del pago #{{ $payment->id }}">Ver detalle →</button>
         </article>
     @endforeach

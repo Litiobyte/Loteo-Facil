@@ -4,8 +4,10 @@ namespace App\Domain\Expenses\Services;
 
 use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Domain\Expenses\Enums\ExpenseStatus;
+use App\Domain\Owners\Enums\PropietarioStatus;
 use App\Models\CommunitySetting;
 use App\Models\Expense;
+use App\Models\Propietario;
 use App\Models\ShareHolding;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -33,7 +35,7 @@ class ExpenseDistributionService
         }
 
         if ($expense->distribution_type === ExpenseDistributionType::Manual) {
-            throw new DomainException('La distribución manual aún no está implementada.');
+            return $this->calculateManualDistribution($expense);
         }
 
         $settings = CommunitySetting::current();
@@ -69,6 +71,131 @@ class ExpenseDistributionService
             ];
         }
         unset($row);
+
+        return $distribution;
+    }
+
+    /**
+     * Valida que la suma de la distribución manual coincida exactamente con el monto del gasto.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    public function assertManualDistributionTotal(string|int|float $expenseAmount, array $rows): void
+    {
+        $expected = BigDecimal::of((string) $expenseAmount);
+        $total = BigDecimal::zero();
+
+        foreach ($rows as $row) {
+            $rawAmount = $row['amount'] ?? null;
+
+            if ($rawAmount === null || $rawAmount === '') {
+                throw new DomainException('Cada socio de la distribución manual debe tener un monto.');
+            }
+
+            try {
+                $amount = BigDecimal::of((string) $rawAmount)->toScale(2, RoundingMode::Unnecessary);
+            } catch (\Throwable) {
+                throw new DomainException('Uno de los montos de la distribución manual no es válido.');
+            }
+
+            $total = $total->plus($amount);
+        }
+
+        if ($total->compareTo($expected) !== 0) {
+            throw new DomainException('La suma de la distribución manual debe coincidir exactamente con el monto del gasto.');
+        }
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function calculateManualDistribution(Expense $expense): array
+    {
+        $rows = $expense->manual_distribution;
+
+        if (! is_array($rows) || $rows === []) {
+            throw new DomainException('Debe seleccionar al menos un socio para la distribución manual.');
+        }
+
+        $expected = BigDecimal::of((string) $expense->amount);
+        $seenOwners = [];
+        $ownerIds = [];
+        $normalized = [];
+
+        foreach ($rows as $row) {
+            $ownerId = (int) ($row['propietario_id'] ?? 0);
+
+            if ($ownerId <= 0) {
+                throw new DomainException('Cada línea de la distribución manual debe tener un socio válido.');
+            }
+
+            if (isset($seenOwners[$ownerId])) {
+                throw new DomainException('No se puede repetir un socio en la distribución manual.');
+            }
+
+            $rawAmount = $row['amount'] ?? null;
+
+            if ($rawAmount === null || $rawAmount === '') {
+                throw new DomainException('Cada socio de la distribución manual debe tener un monto.');
+            }
+
+            try {
+                $amount = BigDecimal::of((string) $rawAmount)->toScale(2, RoundingMode::Unnecessary);
+            } catch (\Throwable) {
+                throw new DomainException('Uno de los montos de la distribución manual no es válido.');
+            }
+
+            if (! $amount->isPositive()) {
+                throw new DomainException('Los montos de la distribución manual deben ser mayores a cero.');
+            }
+
+            $seenOwners[$ownerId] = true;
+            $ownerIds[] = $ownerId;
+            $normalized[] = ['propietario_id' => $ownerId, 'amount' => $amount];
+        }
+
+        $activeOwnerIds = Propietario::query()
+            ->whereKey($ownerIds)
+            ->where('status', PropietarioStatus::Active->value)
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $inactiveOwnerIds = array_diff($ownerIds, $activeOwnerIds);
+
+        if ($inactiveOwnerIds !== []) {
+            throw new DomainException('La distribución manual solo permite socios activos.');
+        }
+
+        $this->assertManualDistributionTotal((string) $expense->amount, $rows);
+
+        $settings = CommunitySetting::current();
+        $distribution = [];
+
+        foreach ($normalized as $row) {
+            $amount = $row['amount'];
+            $percentage = $amount->multipliedBy(100)->dividedBy($expected, 2, RoundingMode::HalfUp);
+
+            $distribution[] = [
+                'propietario_id' => $row['propietario_id'],
+                'amount' => (string) $amount,
+                'calculation_type' => ExpenseDistributionType::Manual->value,
+                'partner_hectares_at_moment' => null,
+                'total_hectares_at_moment' => null,
+                'percentage_applied' => (string) $percentage,
+                'calculation_notes' => 'Distribución manual definida por administración.',
+                'distribution_snapshot' => [
+                    'mode' => $settings->mode,
+                    'type' => ExpenseDistributionType::Manual->value,
+                    'unit' => 'amount',
+                    'base' => (string) $amount,
+                    'total_base' => (string) $expected,
+                    'amount' => (string) $amount,
+                    'expense_id' => $expense->id,
+                    'rounding' => 'manual_exact',
+                ],
+            ];
+        }
 
         return $distribution;
     }
@@ -205,8 +332,10 @@ class ExpenseDistributionService
     {
         return DB::table('lote_propietario')
             ->join('lotes', 'lotes.id', '=', 'lote_propietario.lote_id')
+            ->join('propietarios', 'propietarios.id', '=', 'lote_propietario.propietario_id')
             ->selectRaw('lote_propietario.propietario_id, COALESCE(SUM(lotes.metros_cuadrados), 0) as total_square_meters')
             ->where('lote_propietario.status', 'active')
+            ->where('propietarios.status', PropietarioStatus::Active->value)
             ->groupBy('lote_propietario.propietario_id')
             ->orderBy('lote_propietario.propietario_id')
             ->get();
@@ -218,7 +347,14 @@ class ExpenseDistributionService
         $equal = $expense->distribution_type === ExpenseDistributionType::EqualByPartner;
         $byArea = $expense->distribution_type === ExpenseDistributionType::ProportionalByEquivalentArea;
         $owners = [];
-        foreach (ShareHolding::query()->where('status', 'active')->where('quantity', '>', 0)->orderBy('id')->get() as $holding) {
+        $holdings = ShareHolding::query()
+            ->where('status', 'active')
+            ->where('quantity', '>', 0)
+            ->whereHas('propietario', fn ($query) => $query->where('status', PropietarioStatus::Active->value))
+            ->orderBy('id')
+            ->get();
+
+        foreach ($holdings as $holding) {
             $id = $holding->propietario_id;
             $owners[$id] ??= ['quantity' => BigDecimal::zero(), 'area' => BigDecimal::zero(), 'holdings' => []];
             $owners[$id]['quantity'] = $owners[$id]['quantity']->plus($holding->quantity);
@@ -226,9 +362,8 @@ class ExpenseDistributionService
             $owners[$id]['holdings'][] = $holding->only(['id', 'quantity', 'square_meters_per_share']);
         }
         if ($equal && $settings->mode === 'mixed') {
-            $ids = $this->activeOwnersWithHectares()->pluck('propietario_id');
-            foreach ($ids as $id) {
-                $owners[$id] ??= ['quantity' => BigDecimal::zero(), 'area' => BigDecimal::zero(), 'holdings' => []];
+            foreach ($this->activeOwnersWithHectares()->pluck('propietario_id') as $id) {
+                $owners[(int) $id] ??= ['quantity' => BigDecimal::zero(), 'area' => BigDecimal::zero(), 'holdings' => []];
             }
         }
         ksort($owners);

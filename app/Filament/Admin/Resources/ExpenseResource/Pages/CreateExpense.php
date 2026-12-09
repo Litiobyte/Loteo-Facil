@@ -25,6 +25,13 @@ class CreateExpense extends CreateRecord
         return Width::Full;
     }
 
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        ExpenseResource::assertManualDistributionTotal($data);
+
+        return $data;
+    }
+
     protected function handleRecordCreation(array $data): Model
     {
         $this->receipt = FinancialReceipt::take($data);

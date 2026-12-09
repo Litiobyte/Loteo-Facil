@@ -23,7 +23,7 @@ class ChargeSettlementPresentation
             'collection_applied_amount' => CollectionAllocation::query()
                 ->selectRaw('COALESCE(SUM(amount), 0)')
                 ->whereColumn('partner_charge_id', 'partner_charges.id')
-                ->whereHas('payment', fn (Builder $payments): Builder => $payments->where('status', '!=', 'cancelled')),
+                ->whereHas('payment', fn (Builder $payments): Builder => $payments->confirmed()->where('status', '!=', 'cancelled')),
             'non_monetary_applied_amount' => HistoricalAdjustmentAllocation::query()
                 ->selectRaw('COALESCE(SUM(amount), 0)')
                 ->whereColumn('partner_charge_id', 'partner_charges.id'),

@@ -180,7 +180,7 @@ class FilamentCollectionResourceTest extends TestCase
         $this->assertCount(1, $actions);
         $this->assertInstanceOf(ActionGroup::class, $actions[0]);
         $this->assertSame(
-            ['view', 'apply_automatically', 'apply_manually', 'edit', 'cancel_payment', 'delete'],
+            ['view', 'confirm_payment', 'reject_payment', 'apply_automatically', 'apply_manually', 'edit', 'cancel_payment', 'delete'],
             array_map(fn ($action): string => $action->getName(), $actions[0]->getActions()),
         );
     }

@@ -3,6 +3,7 @@
 namespace App\Domain\Collections\Services;
 
 use App\Domain\Charges\Enums\ChargeStatus;
+use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Models\Collection;
 use App\Models\CollectionAllocation;
@@ -227,6 +228,10 @@ class CollectionApplicationService
      */
     private function validateCollectionCanBeApplied(Collection $payment): void
     {
+        if ($payment->confirmation_status !== CollectionConfirmationStatus::Confirmed) {
+            throw new DomainException('Solo se pueden aplicar pagos confirmados.');
+        }
+
         if ($payment->status === CollectionStatus::Cancelled) {
             throw new DomainException('No se puede aplicar un pago cancelado.');
         }

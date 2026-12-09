@@ -3,6 +3,7 @@
 namespace App\Filament\Owner\Resources\Collections\Pages;
 
 use App\Domain\Balances\Services\PartnerBalanceService;
+use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Filament\Owner\Resources\Collections\MyCollectionsResource;
 use Filament\Resources\Pages\ListRecords;
@@ -45,8 +46,16 @@ class ListMyCollections extends ListRecords
     {
         return [
             'all' => Tab::make('Todos'),
+            'pending' => Tab::make('Pendientes')->modifyQueryUsing(
+                fn (Builder $query): Builder => $query->where('confirmation_status', CollectionConfirmationStatus::Pending->value),
+            ),
             'registered' => Tab::make('Registrados')->modifyQueryUsing(
-                fn (Builder $query): Builder => $query->where('status', '!=', CollectionStatus::Cancelled),
+                fn (Builder $query): Builder => $query
+                    ->where('confirmation_status', CollectionConfirmationStatus::Confirmed->value)
+                    ->where('status', '!=', CollectionStatus::Cancelled),
+            ),
+            'rejected' => Tab::make('Rechazados')->modifyQueryUsing(
+                fn (Builder $query): Builder => $query->where('confirmation_status', CollectionConfirmationStatus::Rejected->value),
             ),
             'cancelled' => Tab::make('Cancelados')->modifyQueryUsing(
                 fn (Builder $query): Builder => $query->where('status', CollectionStatus::Cancelled),
@@ -83,7 +92,7 @@ class ListMyCollections extends ListRecords
                 $row = [
                     $payment->id, $payment->collection_date?->format('Y-m-d'),
                     MyCollectionsResource::paymentMethodLabel($payment->collection_method),
-                    $payment->reference ?? '', $payment->amount, MyCollectionsResource::statusLabel($payment->status),
+                    $payment->reference ?? '', $payment->amount, MyCollectionsResource::confirmationLabel($payment->confirmation_status),
                 ];
                 $row = array_map(
                     fn (mixed $value): mixed => is_string($value) && preg_match('/^[\s]*[=+\-@]/u', $value) ? "'".$value : $value,

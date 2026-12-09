@@ -200,6 +200,7 @@ class MonthlyClosingService
             ->first();
 
         $collections = Collection::query()
+            ->confirmed()
             ->where('status', '!=', CollectionStatus::Cancelled->value)
             ->selectRaw('COALESCE(SUM(amount), 0) as total_amount')
             ->selectRaw('COALESCE(SUM(applied_amount), 0) as total_applied')
@@ -284,6 +285,7 @@ class MonthlyClosingService
         $totalCharges = (float) $this->chargesForPeriod($period)->sum('amount');
 
         $totalCollections = (float) Collection::query()
+            ->confirmed()
             ->where('status', '!=', CollectionStatus::Cancelled->value)
             ->whereBetween('collection_date', [$start->toDateString(), $end->toDateString()])
             ->sum('amount');
@@ -297,6 +299,7 @@ class MonthlyClosingService
             ->sum('remaining_amount');
 
         $creditBalance = (float) Collection::query()
+            ->confirmed()
             ->whereIn('status', [CollectionStatus::PendingApplication->value, CollectionStatus::PartiallyApplied->value])
             ->sum('unapplied_amount');
         $creditBalance += (float) HistoricalAdjustment::query()->where('category', 'credit_opening')->sum('amount');
@@ -403,6 +406,7 @@ class MonthlyClosingService
         }
 
         $collections = Collection::query()
+            ->confirmed()
             ->with('propietario')
             ->whereBetween('collection_date', [$start->toDateString(), $end->toDateString()])
             ->where('status', '!=', CollectionStatus::Cancelled->value)

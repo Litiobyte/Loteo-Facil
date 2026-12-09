@@ -3,9 +3,12 @@
 namespace App\Models;
 
 use App\Domain\Charges\Enums\ChargeStatus;
+use App\Domain\Owners\Enums\PropietarioStatus;
 use App\Support\ChileanRut;
 use Brick\Math\BigDecimal;
 use Database\Factories\PropietarioFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,7 +36,23 @@ class Propietario extends Model
         'profesion',
         'estado_civil',
         'email',
+        'status',
     ];
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'status' => PropietarioStatus::Active->value,
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => PropietarioStatus::class,
+        ];
+    }
 
     /**
      * Campos que el propietario debe completar en "Mi perfil" del portal
@@ -152,5 +171,11 @@ class Propietario extends Model
     public function totalPendingAmount(): float
     {
         return (float) $this->chargesPending()->sum('remaining_amount');
+    }
+
+    #[Scope]
+    protected function active(Builder $query): void
+    {
+        $query->where('status', PropietarioStatus::Active->value);
     }
 }

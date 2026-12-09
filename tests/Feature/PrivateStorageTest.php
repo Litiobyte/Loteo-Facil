@@ -56,18 +56,16 @@ class PrivateStorageTest extends TestCase
         }
     }
 
-    public function test_logo_requires_authorized_user_and_does_not_expose_public_url(): void
+    public function test_logo_is_public_read_only_and_does_not_expose_disk_url(): void
     {
         Storage::fake('documents');
         Role::findOrCreate('admin', 'web');
         $admin = User::factory()->create()->assignRole('admin');
-        $other = User::factory()->create();
         $path = 'community-logos/'.str_repeat('a', 40).'.png';
         Storage::disk('documents')->put($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII='));
         CommunitySetting::current()->update(['logo_path' => $path]);
 
-        $this->getJson(route('community.logo'))->assertUnauthorized();
-        $this->actingAs($other)->get(route('community.logo'))->assertForbidden();
+        $this->get(route('community.logo'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $this->actingAs($admin)->get(route('community.logo'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $this->assertSame(route('community.logo'), CommunitySetting::logoUrl());
     }

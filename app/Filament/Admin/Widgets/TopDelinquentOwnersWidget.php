@@ -52,8 +52,8 @@ class TopDelinquentOwnersWidget extends TableWidget
             : "MAX(TRIM(propietarios.nombre || ' ' || propietarios.apellido))";
 
         $rows = PartnerCharge::query()
-            ->whereDate('due_date', '<', now()->toDateString())
-            ->whereIn('status', [ChargeStatus::Pending->value, ChargeStatus::Partial->value])
+            ->whereDate('partner_charges.due_date', '<', now()->toDateString())
+            ->whereIn('partner_charges.status', [ChargeStatus::Pending->value, ChargeStatus::Partial->value])
             ->join('propietarios', 'propietarios.id', '=', 'partner_charges.propietario_id')
             ->groupBy('partner_charges.propietario_id', 'propietarios.nombre', 'propietarios.apellido')
             ->selectRaw('partner_charges.propietario_id as propietario_id')

@@ -16,6 +16,7 @@ class CollectionsOverview extends StatsOverviewWidget
     protected function getStats(): array
     {
         $totals = Collection::query()
+            ->confirmed()
             ->where('status', '!=', CollectionStatus::Cancelled->value)
             ->selectRaw('COALESCE(SUM(amount), 0) AS total_amount')
             ->selectRaw('COALESCE(SUM(applied_amount), 0) AS applied_amount')

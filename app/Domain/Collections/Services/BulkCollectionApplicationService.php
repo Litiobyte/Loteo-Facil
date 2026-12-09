@@ -2,6 +2,7 @@
 
 namespace App\Domain\Collections\Services;
 
+use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Models\Collection;
 use App\Models\User;
@@ -30,6 +31,9 @@ class BulkCollectionApplicationService
 
             foreach ($ids as $id) {
                 $payment = Collection::query()->lockForUpdate()->findOrFail($id);
+                if ($payment->confirmation_status !== CollectionConfirmationStatus::Confirmed) {
+                    throw new DomainException("La recaudación #{$id} no está confirmada.");
+                }
                 if (! in_array($payment->status, [CollectionStatus::PendingApplication, CollectionStatus::PartiallyApplied], true)) {
                     throw new DomainException("La recaudación #{$id} ya no admite aplicaciones.");
                 }

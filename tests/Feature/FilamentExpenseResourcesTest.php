@@ -19,6 +19,7 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\HistoricalExternalIdentity;
 use App\Models\PartnerCharge;
+use App\Models\Propietario;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\PanelRegistry;
@@ -154,6 +155,67 @@ class FilamentExpenseResourcesTest extends TestCase
                 'recurrence_end_date' => '2027-01-10',
             ])->call('create')->assertHasFormErrors(['recurrence_end_date']);
         $this->assertDatabaseMissing('expenses', ['title' => 'Serie inválida']);
+    }
+
+    public function test_manual_distribution_cannot_be_created_when_the_sum_does_not_match_the_expense(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $category = ExpenseCategory::factory()->create();
+        $owners = Propietario::factory()->count(2)->create();
+
+        Livewire::test(CreateExpense::class)
+            ->fillForm([
+                'title' => 'Gasto manual inválido',
+                'expense_category_id' => $category->id,
+                'amount' => 1000,
+                'expense_date' => '2026-01-10',
+                'distribution_type' => 'manual',
+                'manual_distribution' => [
+                    ['propietario_id' => $owners[0]->id, 'amount' => 600],
+                    ['propietario_id' => $owners[1]->id, 'amount' => 300],
+                ],
+            ])
+            ->assertSee('Faltan')
+            ->call('create')
+            ->assertHasFormErrors(['manual_distribution']);
+
+        $this->assertDatabaseMissing('expenses', ['title' => 'Gasto manual inválido']);
+    }
+
+    public function test_manual_distribution_can_be_created_when_the_sum_matches_the_expense(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $category = ExpenseCategory::factory()->create();
+        $owners = Propietario::factory()->count(2)->create();
+
+        Livewire::test(CreateExpense::class)
+            ->fillForm([
+                'title' => 'Gasto manual válido',
+                'expense_category_id' => $category->id,
+                'amount' => 1000,
+                'expense_date' => '2026-01-10',
+                'distribution_type' => 'manual',
+                'manual_distribution' => [
+                    ['propietario_id' => $owners[0]->id, 'amount' => 600],
+                    ['propietario_id' => $owners[1]->id, 'amount' => 400],
+                ],
+            ])
+            ->assertSee('Coincide con el gasto')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $expense = Expense::query()->where('title', 'Gasto manual válido')->firstOrFail();
+        $this->assertSame('1000.00', $expense->amount);
+        $this->assertSame('manual', $expense->distribution_type->value);
+        $this->assertCount(2, $expense->manual_distribution);
     }
 
     public function test_expense_resources_are_restricted_to_admin_and_super_admin_roles(): void

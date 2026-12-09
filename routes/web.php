@@ -33,7 +33,7 @@ Route::get('/financial-receipts/preview/{filename}', FinancialReceiptPreviewCont
     ->middleware('auth')
     ->name('financial-receipts.preview');
 
-Route::get('/community/logo', CommunityLogoController::class)->middleware('auth')->name('community.logo');
+Route::get('/community/logo', CommunityLogoController::class)->name('community.logo');
 
 Route::get('/participations/receipts/{contribution}/{action}', ParticipationReceiptController::class)
     ->whereIn('action', ['preview', 'download'])
