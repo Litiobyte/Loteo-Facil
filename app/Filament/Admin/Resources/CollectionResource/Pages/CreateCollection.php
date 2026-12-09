@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources\CollectionResource\Pages;
 
+use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Filament\Admin\Resources\CollectionResource;
 use App\Filament\Forms\FinancialReceipt;
@@ -17,6 +18,8 @@ class CreateCollection extends CreateRecord
     {
         $this->receipt = FinancialReceipt::take($data);
         $data['status'] = CollectionStatus::PendingApplication;
+        $data['confirmation_status'] = CollectionConfirmationStatus::Confirmed;
+        $data['submitted_by_owner'] = false;
         $data['applied_amount'] = 0;
         $data['unapplied_amount'] = (float) ($data['amount'] ?? 0);
         $data['created_by'] = auth()->id();

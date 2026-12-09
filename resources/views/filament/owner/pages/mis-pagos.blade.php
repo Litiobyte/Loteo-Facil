@@ -6,7 +6,10 @@
         <p class="op-crumb">Mi comunidad / Finanzas / Mis pagos</p>
         <header class="op-heading">
             <div><h1>Mis pagos</h1><p class="op-muted">Revisa tus pagos y las referencias registradas.</p></div>
-            <button type="button" class="op-button" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv"><x-filament::icon icon="heroicon-o-arrow-down-tray" /> Exportar CSV</button>
+            <div class="op-heading-actions">
+                <a href="{{ \App\Filament\Owner\Resources\Collections\MyCollectionsResource::getUrl('create') }}" class="op-button op-button-primary"><x-filament::icon icon="heroicon-o-plus" /> Enviar pago</a>
+                <button type="button" class="op-button" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv"><x-filament::icon icon="heroicon-o-arrow-down-tray" /> Exportar CSV</button>
+            </div>
         </header>
         <section class="op-metrics" aria-label="Resumen de pagos">
             @foreach ([
@@ -23,7 +26,7 @@
         <section class="op-panel" aria-label="Historial de pagos">
             <div class="op-panel-head"><div><h2>Historial de pagos</h2><p class="op-muted">Consulta el detalle de cada transferencia o abono.</p></div><span class="op-muted">{{ $paymentCount }} pagos registrados</span></div>
             <div class="op-tools" role="group" aria-label="Filtrar pagos">
-                @foreach (['all' => 'Todos', 'registered' => 'Registrados', 'cancelled' => 'Cancelados'] as $key => $label)
+                @foreach (['all' => 'Todos', 'pending' => 'Pendientes', 'registered' => 'Registrados', 'rejected' => 'Rechazados', 'cancelled' => 'Cancelados'] as $key => $label)
                     <button type="button" wire:click="$set('activeTab', '{{ $key }}')" aria-pressed="{{ $activeTab === $key ? 'true' : 'false' }}">{{ $label }}</button>
                 @endforeach
             </div>

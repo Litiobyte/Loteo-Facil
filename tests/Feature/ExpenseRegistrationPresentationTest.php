@@ -71,7 +71,8 @@ class ExpenseRegistrationPresentationTest extends TestCase
             ->assertSee('Proporcional por acciones')
             ->assertSee('Proporcional por superficie equivalente')
             ->assertDontSee('Proporcional por hectáreas')
-            ->assertSee('La distribución manual aún no está implementada.')
+            ->assertSee('Asigna un monto exacto a cada socio activo.')
+            ->assertDontSee('La distribución manual aún no está implementada.')
             ->set('data.distribution_type', 'proportional_by_shares')
             ->assertSee('Distribución seleccionada: Proporcional por acciones');
     }

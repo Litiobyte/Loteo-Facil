@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Domain\Collections\Services\BulkCollectionApplicationService;
@@ -71,99 +72,99 @@ class CollectionResource extends Resource
                     ->compact()
                     ->divided()
                     ->schema([
-                Section::make('Información del Recaudacion')
-                    ->contained(false)
-                    ->compact()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                    ->schema([
-                        Select::make('propietario_id')
-                            ->label('Propietario')
-                            ->relationship('propietario', 'nombre')
-                            ->getOptionLabelFromRecordUsing(fn ($record): string => $record->nombre_completo)
-                            ->searchable(['nombre', 'apellido'])
-                            ->preload()
-                            ->required()
-                            ->validationMessages([
-                                'required' => 'Debe seleccionar un propietario.',
+                        Section::make('Información del Recaudacion')
+                            ->contained(false)
+                            ->compact()
+                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                            ->schema([
+                                Select::make('propietario_id')
+                                    ->label('Propietario')
+                                    ->relationship('propietario', 'nombre')
+                                    ->getOptionLabelFromRecordUsing(fn ($record): string => $record->nombre_completo)
+                                    ->searchable(['nombre', 'apellido'])
+                                    ->preload()
+                                    ->required()
+                                    ->validationMessages([
+                                        'required' => 'Debe seleccionar un propietario.',
+                                    ]),
+                                ChileanNumberInput::make('amount')
+                                    ->label('Monto')
+                                    ->required()
+                                    ->minValue(0.01)
+                                    ->prefix('$')
+                                    ->rule('gt:0')
+                                    ->helperText('Ingrese el monto total recibido para este pago.')
+                                    ->validationMessages([
+                                        'required' => 'El monto es obligatorio.',
+                                        'numeric' => 'El monto debe ser numérico.',
+                                        'gt' => 'El monto debe ser mayor a 0.',
+                                    ]),
+                                DatePicker::make('collection_date')
+                                    ->label('Fecha de pago')
+                                    ->native(false)
+                                    ->displayFormat('d/m/Y')
+                                    ->maxDate(now())
+                                    ->required()
+                                    ->validationMessages([
+                                        'required' => 'La fecha de pago es obligatoria.',
+                                        'max' => 'La fecha de pago no puede ser futura.',
+                                    ]),
+                                Select::make('collection_method')
+                                    ->label('Método de pago')
+                                    ->native(false)
+                                    ->required()
+                                    ->options([
+                                        CollectionMethod::Efectivo->value => CollectionMethod::Efectivo->getLabel(),
+                                        CollectionMethod::Transferencia->value => CollectionMethod::Transferencia->getLabel(),
+                                        CollectionMethod::Cheque->value => CollectionMethod::Cheque->getLabel(),
+                                        CollectionMethod::Otro->value => CollectionMethod::Otro->getLabel(),
+                                    ])
+                                    ->validationMessages([
+                                        'required' => 'Debe seleccionar el método de pago.',
+                                    ]),
+                                TextInput::make('reference')
+                                    ->label('Referencia')
+                                    ->maxLength(255)
+                                    ->helperText('Opcional: número de transferencia, cheque u otra referencia.'),
+                                Textarea::make('notes')
+                                    ->label('Notas')
+                                    ->rows(3)
+                                    ->columnSpanFull(),
                             ]),
-                        ChileanNumberInput::make('amount')
-                            ->label('Monto')
-                            ->required()
-                            ->minValue(0.01)
-                            ->prefix('$')
-                            ->rule('gt:0')
-                            ->helperText('Ingrese el monto total recibido para este pago.')
-                            ->validationMessages([
-                                'required' => 'El monto es obligatorio.',
-                                'numeric' => 'El monto debe ser numérico.',
-                                'gt' => 'El monto debe ser mayor a 0.',
+                        Section::make('Comprobante (opcional)')
+                            ->visibleOn('create')
+                            ->contained(false)
+                            ->compact()
+                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                            ->schema(FinancialReceipt::fields()),
+                        Section::make('Aplicación del Recaudacion')
+                            ->visibleOn('edit')
+                            ->contained(false)
+                            ->compact()
+                            ->columns(3)
+                            ->schema([
+                                Select::make('status')
+                                    ->label('Estado')
+                                    ->native(false)
+                                    ->disabled()
+                                    ->dehydrated(false)
+                                    ->options([
+                                        CollectionStatus::PendingApplication->value => 'Pendiente de aplicación',
+                                        CollectionStatus::PartiallyApplied->value => 'Parcialmente aplicado',
+                                        CollectionStatus::FullyApplied->value => 'Totalmente aplicado',
+                                        CollectionStatus::Cancelled->value => 'Cancelado',
+                                    ]),
+                                ChileanNumberInput::make('applied_amount')
+                                    ->label('Monto aplicado')
+                                    ->prefix('$')
+                                    ->disabled()
+                                    ->dehydrated(false),
+                                ChileanNumberInput::make('unapplied_amount')
+                                    ->label('Monto no aplicado')
+                                    ->prefix('$')
+                                    ->disabled()
+                                    ->dehydrated(false),
                             ]),
-                        DatePicker::make('collection_date')
-                            ->label('Fecha de pago')
-                            ->native(false)
-                            ->displayFormat('d/m/Y')
-                            ->maxDate(now())
-                            ->required()
-                            ->validationMessages([
-                                'required' => 'La fecha de pago es obligatoria.',
-                                'max' => 'La fecha de pago no puede ser futura.',
-                            ]),
-                        Select::make('collection_method')
-                            ->label('Método de pago')
-                            ->native(false)
-                            ->required()
-                            ->options([
-                                CollectionMethod::Efectivo->value => CollectionMethod::Efectivo->getLabel(),
-                                CollectionMethod::Transferencia->value => CollectionMethod::Transferencia->getLabel(),
-                                CollectionMethod::Cheque->value => CollectionMethod::Cheque->getLabel(),
-                                CollectionMethod::Otro->value => CollectionMethod::Otro->getLabel(),
-                            ])
-                            ->validationMessages([
-                                'required' => 'Debe seleccionar el método de pago.',
-                            ]),
-                        TextInput::make('reference')
-                            ->label('Referencia')
-                            ->maxLength(255)
-                            ->helperText('Opcional: número de transferencia, cheque u otra referencia.'),
-                        Textarea::make('notes')
-                            ->label('Notas')
-                            ->rows(3)
-                            ->columnSpanFull(),
-                    ]),
-                Section::make('Comprobante (opcional)')
-                    ->visibleOn('create')
-                    ->contained(false)
-                    ->compact()
-                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                    ->schema(FinancialReceipt::fields()),
-                Section::make('Aplicación del Recaudacion')
-                    ->visibleOn('edit')
-                    ->contained(false)
-                    ->compact()
-                    ->columns(3)
-                    ->schema([
-                        Select::make('status')
-                            ->label('Estado')
-                            ->native(false)
-                            ->disabled()
-                            ->dehydrated(false)
-                            ->options([
-                                CollectionStatus::PendingApplication->value => 'Pendiente de aplicación',
-                                CollectionStatus::PartiallyApplied->value => 'Parcialmente aplicado',
-                                CollectionStatus::FullyApplied->value => 'Totalmente aplicado',
-                                CollectionStatus::Cancelled->value => 'Cancelado',
-                            ]),
-                        ChileanNumberInput::make('applied_amount')
-                            ->label('Monto aplicado')
-                            ->prefix('$')
-                            ->disabled()
-                            ->dehydrated(false),
-                        ChileanNumberInput::make('unapplied_amount')
-                            ->label('Monto no aplicado')
-                            ->prefix('$')
-                            ->disabled()
-                            ->dehydrated(false),
-                    ]),
                     ]),
             ]);
     }
@@ -197,9 +198,21 @@ class CollectionResource extends Resource
                             ->badge()
                             ->formatStateUsing(fn (CollectionStatus|string $state): string => static::getStatusLabel($state))
                             ->color(fn (CollectionStatus|string $state): string => static::getStatusColor($state)),
+                        TextEntry::make('confirmation_status')
+                            ->label('Confirmación')
+                            ->badge()
+                            ->formatStateUsing(fn (CollectionConfirmationStatus|string $state): string => static::getConfirmationLabel($state))
+                            ->color(fn (CollectionConfirmationStatus|string $state): string => static::getConfirmationColor($state)),
+                        TextEntry::make('submitted_by_owner')
+                            ->label('Enviado por socio')
+                            ->formatStateUsing(fn (bool|int|string $state): string => (bool) $state ? 'Sí' : 'No'),
                         TextEntry::make('reference')
                             ->label('Referencia')
                             ->placeholder('-'),
+                        TextEntry::make('rejection_reason')
+                            ->label('Motivo de rechazo')
+                            ->placeholder('-')
+                            ->columnSpanFull(),
                         TextEntry::make('notes')
                             ->label('Notas')
                             ->placeholder('-')
@@ -247,6 +260,12 @@ class CollectionResource extends Resource
                     ->formatStateUsing(fn (CollectionStatus|string $state): string => static::getStatusLabel($state))
                     ->color(fn (CollectionStatus|string $state): string => static::getStatusColor($state))
                     ->toggleable(),
+                TextColumn::make('confirmation_status')
+                    ->label('Confirmación')
+                    ->badge()
+                    ->formatStateUsing(fn (CollectionConfirmationStatus|string $state): string => static::getConfirmationLabel($state))
+                    ->color(fn (CollectionConfirmationStatus|string $state): string => static::getConfirmationColor($state))
+                    ->toggleable(),
                 TextColumn::make('applied_amount')
                     ->label('Monto aplicado')
                     ->money('CLP', locale: 'es_CL')
@@ -280,6 +299,14 @@ class CollectionResource extends Resource
                         CollectionStatus::PartiallyApplied->value => 'Parcialmente aplicado',
                         CollectionStatus::FullyApplied->value => 'Totalmente aplicado',
                         CollectionStatus::Cancelled->value => 'Cancelado',
+                    ]),
+                SelectFilter::make('confirmation_status')
+                    ->label('Confirmación')
+                    ->multiple()
+                    ->options([
+                        CollectionConfirmationStatus::Pending->value => 'Pendiente de confirmación',
+                        CollectionConfirmationStatus::Confirmed->value => 'Confirmado',
+                        CollectionConfirmationStatus::Rejected->value => 'Rechazado',
                     ]),
                 SelectFilter::make('collection_method')
                     ->label('Método de pago')
@@ -325,6 +352,58 @@ class CollectionResource extends Resource
             ->recordActions([
                 ActionGroup::make([
                     ViewAction::make(),
+                    Action::make('confirm_payment')
+                        ->label('Confirmar pago')
+                        ->icon('heroicon-o-check-badge')
+                        ->color('success')
+                        ->visible(fn (Collection $record): bool => $record->confirmation_status === CollectionConfirmationStatus::Pending)
+                        ->requiresConfirmation()
+                        ->modalHeading('Confirmar pago del socio')
+                        ->modalDescription('El pago pasará a formar parte de los saldos y recaudaciones reconocidas.')
+                        ->action(function (Collection $record): void {
+                            $record->update([
+                                'confirmation_status' => CollectionConfirmationStatus::Confirmed,
+                                'rejection_reason' => null,
+                                'reviewed_by' => auth()->id(),
+                                'reviewed_at' => now(),
+                            ]);
+
+                            Notification::make()
+                                ->title('Pago confirmado')
+                                ->success()
+                                ->send();
+                        }),
+                    Action::make('reject_payment')
+                        ->label('Rechazar pago')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('danger')
+                        ->visible(fn (Collection $record): bool => $record->confirmation_status === CollectionConfirmationStatus::Pending)
+                        ->form([
+                            Textarea::make('rejection_reason')
+                                ->label('Motivo de rechazo')
+                                ->required()
+                                ->maxLength(1000)
+                                ->validationMessages([
+                                    'required' => 'Debe indicar el motivo del rechazo.',
+                                ]),
+                        ])
+                        ->modalHeading('Rechazar pago del socio')
+                        ->modalDescription('El rechazo es definitivo. El socio podrá eliminar el pago y enviar uno nuevo.')
+                        ->modalSubmitActionLabel('Rechazar pago')
+                        ->action(function (Collection $record, array $data): void {
+                            $record->update([
+                                'confirmation_status' => CollectionConfirmationStatus::Rejected,
+                                'rejection_reason' => $data['rejection_reason'],
+                                'reviewed_by' => auth()->id(),
+                                'reviewed_at' => now(),
+                            ]);
+
+                            Notification::make()
+                                ->title('Pago rechazado')
+                                ->body('El socio podrá ver el motivo en Mis pagos.')
+                                ->success()
+                                ->send();
+                        }),
                     Action::make('apply_automatically')
                         ->label('Aplicar automáticamente')
                         ->icon('heroicon-o-calculator')
@@ -572,6 +651,7 @@ class CollectionResource extends Resource
     {
         return static::canAccess()
             && $record instanceof Collection
+            && $record->confirmation_status !== CollectionConfirmationStatus::Rejected
             && in_array($record->status, [CollectionStatus::PendingApplication, CollectionStatus::PartiallyApplied], true);
     }
 
@@ -601,7 +681,8 @@ class CollectionResource extends Resource
 
     protected static function canApplyCollection(Collection $payment): bool
     {
-        return in_array($payment->status, [CollectionStatus::PendingApplication, CollectionStatus::PartiallyApplied], true);
+        return $payment->confirmation_status === CollectionConfirmationStatus::Confirmed
+            && in_array($payment->status, [CollectionStatus::PendingApplication, CollectionStatus::PartiallyApplied], true);
     }
 
     /**
@@ -696,5 +777,42 @@ class CollectionResource extends Resource
     public static function getStatusBadgeLabel(CollectionStatus|string $state): string
     {
         return static::getStatusLabel($state);
+    }
+
+    public static function getConfirmationLabel(CollectionConfirmationStatus|string $state): string
+    {
+        $status = $state instanceof CollectionConfirmationStatus ? $state : CollectionConfirmationStatus::from($state);
+
+        return match ($status) {
+            CollectionConfirmationStatus::Pending => 'Pendiente de confirmación',
+            CollectionConfirmationStatus::Confirmed => 'Confirmado',
+            CollectionConfirmationStatus::Rejected => 'Rechazado',
+        };
+    }
+
+    public static function getConfirmationColor(CollectionConfirmationStatus|string $state): string
+    {
+        $status = $state instanceof CollectionConfirmationStatus ? $state : CollectionConfirmationStatus::from($state);
+
+        return match ($status) {
+            CollectionConfirmationStatus::Pending => 'warning',
+            CollectionConfirmationStatus::Confirmed => 'success',
+            CollectionConfirmationStatus::Rejected => 'danger',
+        };
+    }
+
+    public static function getNavigationBadge(): ?string
+    {
+        $pending = Collection::query()
+            ->pendingConfirmation()
+            ->where('status', '!=', CollectionStatus::Cancelled->value)
+            ->count();
+
+        return $pending > 0 ? (string) $pending : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'warning';
     }
 }

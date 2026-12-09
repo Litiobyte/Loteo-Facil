@@ -199,7 +199,7 @@ class FilamentAdminTableDefaultsTest extends TestCase
         }
         $visible = collect($columns)->filter(fn ($column): bool => $column->isToggleable() && ! $column->isToggledHiddenByDefault())->keys()->all();
         $this->assertSame(
-            ['propietario.nombre', 'amount', 'collection_date', 'collection_method', 'status', 'applied_amount', 'unapplied_amount'],
+            ['propietario.nombre', 'amount', 'collection_date', 'collection_method', 'status', 'confirmation_status', 'applied_amount', 'unapplied_amount'],
             $visible,
         );
     }

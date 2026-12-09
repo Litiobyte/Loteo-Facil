@@ -95,7 +95,7 @@ Estos tokens amplían la paleta para uso en la plataforma; **no forman parte nec
   --lf-bg: #f7f9f8;
   --lf-surface: #ffffff;
   --lf-surface-subtle: #edf4ef;
-  --lf-text: #172b24;
+  --lf-text: #172B24;
   --lf-text-muted: #5d6b63;
   --lf-border: #dce5df;
 

@@ -64,6 +64,10 @@ class EditExpense extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        if ($this->getRecord()->status === ExpenseStatus::Registered) {
+            ExpenseResource::assertManualDistributionTotal($data);
+        }
+
         $this->pendingAttachments = $data['attachments'] ?? [];
         unset($data['status'], $data['funded_amount'], $data['attachments']);
 

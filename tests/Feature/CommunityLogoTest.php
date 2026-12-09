@@ -217,6 +217,16 @@ class CommunityLogoTest extends TestCase
         $this->get('/propietario/login')->assertOk()->assertSee(asset('branding/logo-full-transparent.png'), false);
     }
 
+    public function test_login_pages_show_configured_community_logo(): void
+    {
+        $this->upload();
+        auth()->logout();
+
+        $url = route('community.logo');
+        $this->get('/admin/login')->assertOk()->assertSee($url, false);
+        $this->get('/propietario/login')->assertOk()->assertSee($url, false);
+    }
+
     public function test_owner_cannot_update_logo_through_service_or_settings_page(): void
     {
         $owner = User::factory()->create();

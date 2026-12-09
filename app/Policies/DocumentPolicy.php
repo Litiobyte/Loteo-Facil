@@ -22,7 +22,8 @@ class DocumentPolicy
 
     public function create(User $user): bool
     {
-        return $this->authorization->canManage($user);
+        return $this->authorization->canManage($user)
+            || ($user->hasRole('propietario') && $user->propietario !== null);
     }
 
     public function update(User $user, Document $document): bool

@@ -16,6 +16,7 @@ class CollectionsOverview extends StatsOverviewWidget
     protected function getStats(): array
     {
         $totals = Collection::query()
+            ->confirmed()
             ->where('status', '!=', CollectionStatus::Cancelled->value)
             ->selectRaw('COALESCE(SUM(amount), 0) AS total_amount')
             ->selectRaw('COALESCE(SUM(applied_amount), 0) AS applied_amount')
@@ -41,7 +42,7 @@ class CollectionsOverview extends StatsOverviewWidget
 
     private function money(mixed $amount): string
     {
-        return '$'.number_format((float) $amount, 2, ',', '.');
+        return '$'.number_format((float) $amount, 0, ',', '.');
     }
 
     public static function canView(): bool

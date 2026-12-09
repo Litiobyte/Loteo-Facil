@@ -45,6 +45,7 @@ class LatestCollectionsTableWidget extends TableWidget
     private function getRows(): array
     {
         $rows = Collection::query()
+            ->confirmed()
             ->with('propietario')
             ->orderByDesc('collection_date')
             ->orderByDesc('id')

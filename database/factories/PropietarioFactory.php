@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Domain\Owners\Enums\PropietarioStatus;
 use App\Models\Comuna;
 use App\Models\Propietario;
 use App\Models\Region;
@@ -38,6 +39,14 @@ class PropietarioFactory extends Factory
             'profesion' => fake()->jobTitle(),
             'estado_civil' => fake()->randomElement(['Soltero', 'Casado', 'Divorciado', 'Viudo', 'Union civil']),
             'email' => fake()->unique()->safeEmail(),
+            'status' => PropietarioStatus::Active->value,
         ];
+    }
+
+    public function inactive(): static
+    {
+        return $this->state(fn (): array => [
+            'status' => PropietarioStatus::Inactive->value,
+        ]);
     }
 }

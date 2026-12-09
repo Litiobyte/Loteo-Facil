@@ -42,8 +42,7 @@ class CommunitySetting extends Model
             $path = null;
         }
 
-        if (auth()->user()?->hasAnyRole(['admin', 'super_admin', 'propietario'])
-            && is_string($path) && preg_match('/\Acommunity-logos\/[a-zA-Z0-9]{40}\.(png|jpg|jpeg|webp)\z/', $path)
+        if (is_string($path) && preg_match('/\Acommunity-logos\/[a-zA-Z0-9]{40}\.(png|jpg|jpeg|webp)\z/', $path)
             && Storage::disk('documents')->exists($path)) {
             return route('community.logo');
         }

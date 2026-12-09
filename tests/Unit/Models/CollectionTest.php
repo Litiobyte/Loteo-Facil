@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Models;
 
+use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Models\Collection;
@@ -79,5 +80,44 @@ class CollectionTest extends TestCase
         ]);
 
         $this->assertSame(CollectionStatus::Cancelled, $payment->fresh()->status);
+    }
+
+    public function test_payments_are_confirmed_by_default(): void
+    {
+        $payment = Collection::factory()->create();
+
+        $this->assertSame(CollectionConfirmationStatus::Confirmed, $payment->confirmation_status);
+        $this->assertFalse($payment->submitted_by_owner);
+    }
+
+    public function test_owner_submissions_must_start_pending(): void
+    {
+        $this->expectException(DomainException::class);
+
+        Collection::factory()->create([
+            'submitted_by_owner' => true,
+            'confirmation_status' => CollectionConfirmationStatus::Confirmed,
+        ]);
+    }
+
+    public function test_rejected_payment_requires_a_reason(): void
+    {
+        $this->expectException(DomainException::class);
+
+        Collection::factory()->create([
+            'confirmation_status' => CollectionConfirmationStatus::Rejected,
+            'rejection_reason' => null,
+        ]);
+    }
+
+    public function test_rejected_payment_cannot_be_edited(): void
+    {
+        $payment = Collection::factory()->rejected()->create();
+
+        $this->expectException(DomainException::class);
+
+        $payment->update([
+            'notes' => 'Intento de edición',
+        ]);
     }
 }

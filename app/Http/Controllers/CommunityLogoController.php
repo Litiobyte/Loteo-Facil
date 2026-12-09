@@ -10,7 +10,6 @@ class CommunityLogoController extends Controller
 {
     public function __invoke(): StreamedResponse
     {
-        abort_unless(auth()->user()?->hasAnyRole(['admin', 'super_admin', 'propietario']), 403);
         $path = CommunitySetting::query()->whereKey(1)->value('logo_path');
         abort_unless(is_string($path) && preg_match('/\Acommunity-logos\/[a-zA-Z0-9]{40}\.(png|jpg|jpeg|webp)\z/', $path), 404);
         $disk = Storage::disk('documents');

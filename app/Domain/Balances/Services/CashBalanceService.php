@@ -21,6 +21,7 @@ class CashBalanceService
     public function getTotalIncome(): float
     {
         return round((float) Collection::query()
+            ->confirmed()
             ->where('status', '!=', CollectionStatus::Cancelled->value)
             ->sum('amount'), 2);
     }

@@ -97,6 +97,7 @@ class PartnerStatementService
         ?Carbon $to = null
     ): SupportCollection {
         $query = CollectionModel::query()
+            ->confirmed()
             ->with('allocations.charge')
             ->where('propietario_id', $propietario->id)
             ->orderBy('collection_date', 'desc')
@@ -125,7 +126,7 @@ class PartnerStatementService
     ): SupportCollection {
         $query = CollectionAllocation::query()
             ->with(['payment', 'charge.expense.category'])
-            ->whereHas('payment', fn ($q) => $q->where('propietario_id', $propietario->id))
+            ->whereHas('payment', fn ($q) => $q->confirmed()->where('propietario_id', $propietario->id))
             ->orderBy('allocated_at', 'desc');
 
         if ($from) {

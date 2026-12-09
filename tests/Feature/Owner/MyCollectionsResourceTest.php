@@ -141,14 +141,14 @@ class MyCollectionsResourceTest extends TestCase
         $this->assertSame(0, MyCollectionsResource::getEloquentQuery()->count());
     }
 
-    public function test_resource_is_read_only_for_owner(): void
+    public function test_owner_can_submit_payments_but_cannot_edit_or_delete_them(): void
     {
         [$user, $owner] = $this->createOwner();
         $payment = Collection::factory()->create(['propietario_id' => $owner->id]);
 
         $this->actingAs($user);
 
-        $this->assertFalse(MyCollectionsResource::canCreate());
+        $this->assertTrue(MyCollectionsResource::canCreate());
         $this->assertFalse(MyCollectionsResource::canEdit($payment));
         $this->assertFalse(MyCollectionsResource::canDelete($payment));
     }

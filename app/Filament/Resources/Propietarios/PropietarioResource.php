@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Propietarios;
 
+use App\Domain\Owners\Enums\PropietarioStatus;
 use App\Domain\Owners\Services\PropietarioEligibleUserService;
 use App\Filament\Resources\Propietarios\Pages\CreatePropietario;
 use App\Filament\Resources\Propietarios\Pages\EditPropietario;
@@ -134,6 +135,16 @@ class PropietarioResource extends Resource
                 ->required()
                 ->maxLength(255)
                 ->unique(ignoreRecord: true),
+            Select::make('status')
+                ->label('Estado del socio')
+                ->native(false)
+                ->required()
+                ->default(PropietarioStatus::Active->value)
+                ->options([
+                    PropietarioStatus::Active->value => PropietarioStatus::Active->getLabel(),
+                    PropietarioStatus::Inactive->value => PropietarioStatus::Inactive->getLabel(),
+                ])
+                ->helperText('Un socio inactivo no recibe nuevos cargos por distribución.'),
         ];
 
         if ($schema->getOperation() !== 'edit') {
@@ -153,8 +164,9 @@ class PropietarioResource extends Resource
                 $fields['region_id'],
                 $fields['comuna_id'],
             ]),
-            Section::make('Acceso a la plataforma')->contained(false)->compact()->schema([
+            Section::make('Acceso a la plataforma')->contained(false)->compact()->columns(2)->schema([
                 $fields['user_id'],
+                $fields['status'],
             ]),
         ]);
     }
@@ -185,6 +197,11 @@ class PropietarioResource extends Resource
     {
         return $table
             ->columns(AdminTableColumns::contentSized([
+                TextColumn::make('status')
+                    ->label('Estado')
+                    ->badge()
+                    ->formatStateUsing(fn (PropietarioStatus|string $state): string => ($state instanceof PropietarioStatus ? $state : PropietarioStatus::from($state))->getLabel())
+                    ->color(fn (PropietarioStatus|string $state): string => ($state instanceof PropietarioStatus ? $state : PropietarioStatus::from($state)) === PropietarioStatus::Active ? 'success' : 'gray'),
                 TextColumn::make('share_quantity')->label('Acciones vigentes')
                     ->toggleable()
                     ->visible(fn (): bool => CommunitySetting::current()->usesShares())
@@ -220,6 +237,13 @@ class PropietarioResource extends Resource
                     ->sortable(),
             ]))
             ->filters([
+                SelectFilter::make('status')
+                    ->label('Estado')
+                    ->multiple()
+                    ->options([
+                        PropietarioStatus::Active->value => PropietarioStatus::Active->getLabel(),
+                        PropietarioStatus::Inactive->value => PropietarioStatus::Inactive->getLabel(),
+                    ]),
                 SelectFilter::make('region')
                     ->label('Region')
                     ->relationship('region', 'nombre')

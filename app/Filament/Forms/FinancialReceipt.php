@@ -16,11 +16,12 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class FinancialReceipt
 {
-    public static function fields(): array
+    public static function fields(bool $required = false): array
     {
         return [
             FileUpload::make('receipt')
-                ->label('Comprobante (opcional)')
+                ->label($required ? 'Comprobante' : 'Comprobante (opcional)')
+                ->required($required)
                 ->disk('local')
                 ->visibility('private')
                 ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
@@ -37,8 +38,8 @@ class FinancialReceipt
                 ->options(fn (): array => DocumentType::query()->where('community_id', 1)->where('is_active', true)
                     ->whereHas('modules', fn (Builder $query) => $query->where('module_key', 'finanzas'))
                     ->orderBy('name')->pluck('name', 'id')->all())
-                ->required(fn (Get $get): bool => filled($get('receipt')))
-                ->helperText('Seleccione un tipo para guardar el archivo en Documentos.'),
+                ->required(fn (Get $get): bool => $required || filled($get('receipt')))
+                ->helperText($required ? 'Obligatorio para respaldar el pago.' : 'Seleccione un tipo para guardar el archivo en Documentos.'),
             Placeholder::make('receipt_preview')
                 ->label('Vista previa')
                 ->content(fn (Get $get): View => view('filament.forms.financial-receipt-preview', [

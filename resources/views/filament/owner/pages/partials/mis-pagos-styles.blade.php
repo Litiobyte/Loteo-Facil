@@ -12,6 +12,9 @@
     .op-muted { color:var(--op-muted); }
     .op-button { display:inline-flex; justify-content:center; align-items:center; gap:8px; border:1px solid var(--op-line); border-radius:9px; padding:10px 14px; background:var(--op-white); color:var(--op-ink); font-weight:600; white-space:nowrap; }
     .op-button:hover { background:var(--op-soft); }
+    .op-heading-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .op-button-primary { background:var(--op-green); border-color:var(--op-green); color:#fff; }
+    .op-button-primary:hover { background:var(--op-green); opacity:.9; }
     .op-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:20px; }
     .op-metric { background:var(--op-white); border:1px solid var(--op-line); border-radius:14px; padding:21px; box-shadow:0 2px 6px #1b324009; }
     .op-metric-top { font-size:13px; color:var(--op-muted); }

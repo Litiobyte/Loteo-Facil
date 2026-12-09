@@ -7,6 +7,7 @@ use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ChargeGenerationService;
 use App\Domain\Expenses\Services\ExpenseDistributionReversalService;
+use App\Domain\Expenses\Services\ExpenseDistributionService;
 use App\Domain\Expenses\Services\ExpenseFundingPaymentService;
 use App\Domain\Expenses\Services\RecurringExpenseService;
 use App\Domain\Imports\Services\FinancialExpenseImportService;
@@ -18,7 +19,9 @@ use App\Filament\Forms\ChileanNumberInput;
 use App\Filament\Forms\ExpenseAttachments;
 use App\Filament\Forms\FinancialReceipt;
 use App\Models\Expense;
+use App\Models\Propietario;
 use App\Support\AdminTableColumns;
+use App\Support\ChileanNumber;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -32,6 +35,7 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -181,6 +185,58 @@ class ExpenseResource extends Resource
                                             ->maxDate(fn (callable $get): ?Carbon => $get('expense_date') ? Carbon::parse($get('expense_date'))->addMonthsNoOverflow(12)->subDay() : null)
                                             ->helperText('Hasta 12 instancias, incluida la primera.'),
                                     ]),
+                                Section::make('Distribución manual')
+                                    ->description('Selecciona los socios activos y el monto exacto que pagará cada uno. La suma debe coincidir con el monto del gasto.')
+                                    ->visible(fn (Get $get): bool => static::isManualDistribution($get('distribution_type')))
+                                    ->contained(false)
+                                    ->compact()
+                                    ->columns(1)
+                                    ->schema([
+                                        Repeater::make('manual_distribution')
+                                            ->label('Asignación por socio')
+                                            ->addActionLabel('Agregar socio')
+                                            ->defaultItems(0)
+                                            ->live()
+                                            ->minItems(fn (Get $get, string $operation, ?Expense $record): int => static::isManualDistribution($get('distribution_type'))
+                                                && ($operation === 'create' || $record?->status === ExpenseStatus::Registered) ? 1 : 0)
+                                            ->columns(2)
+                                            ->schema([
+                                                Select::make('propietario_id')
+                                                    ->label('Socio')
+                                                    ->searchable()
+                                                    ->required()
+                                                    ->disableOptionsWhenSelectedInSiblingRepeaterItems()
+                                                    ->options(fn (): array => Propietario::query()
+                                                        ->active()
+                                                        ->orderBy('nombre')
+                                                        ->orderBy('apellido')
+                                                        ->get()
+                                                        ->mapWithKeys(fn (Propietario $propietario): array => [
+                                                            $propietario->id => $propietario->nombre_completo,
+                                                        ])
+                                                        ->all())
+                                                    ->validationMessages([
+                                                        'required' => 'Debe seleccionar un socio.',
+                                                    ]),
+                                                ChileanNumberInput::make('amount')
+                                                    ->label('Monto a cobrar')
+                                                    ->decimalAmount()
+                                                    ->required()
+                                                    ->minValue(0.01)
+                                                    ->prefix('$')
+                                                    ->live(onBlur: true)
+                                                    ->validationMessages([
+                                                        'required' => 'Debe ingresar el monto para este socio.',
+                                                        'min' => 'El monto debe ser mayor a 0.',
+                                                    ]),
+                                            ])
+                                            ->helperText('Solo se muestran socios activos. El sistema rechazará la distribución si los montos no suman exactamente el total del gasto.'),
+                                        Placeholder::make('manual_distribution_balance')
+                                            ->hiddenLabel()
+                                            ->content(fn (Get $get): string => static::manualDistributionBalanceText($get))
+                                            ->badge()
+                                            ->color(fn (Get $get): string => static::manualDistributionBalanceColor($get)),
+                                    ]),
                                 Section::make('Información adicional')
                                     ->description('Opcional. Información para la administración.')
                                     ->contained(false)
@@ -249,6 +305,92 @@ class ExpenseResource extends Resource
                             ]),
                     ]),
             ]);
+    }
+
+    public static function isManualDistribution(mixed $type): bool
+    {
+        return in_array($type, [ExpenseDistributionType::Manual, ExpenseDistributionType::Manual->value], true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function assertManualDistributionTotal(array $data): void
+    {
+        if (! static::isManualDistribution($data['distribution_type'] ?? null)) {
+            return;
+        }
+
+        try {
+            app(ExpenseDistributionService::class)->assertManualDistributionTotal(
+                (string) ($data['amount'] ?? 0),
+                $data['manual_distribution'] ?? [],
+            );
+        } catch (\DomainException $exception) {
+            throw ValidationException::withMessages([
+                'data.manual_distribution' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * @return array{expected: float, assigned: float, difference: float}
+     */
+    public static function manualDistributionTotals(Get $get): array
+    {
+        $expected = (float) ChileanNumber::normalize($get('amount'));
+        $assigned = 0.0;
+        $rows = $get('manual_distribution');
+
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+
+                $assigned += (float) ChileanNumber::normalize($row['amount'] ?? null);
+            }
+        }
+
+        return [
+            'expected' => round($expected, 2),
+            'assigned' => round($assigned, 2),
+            'difference' => round($expected - $assigned, 2),
+        ];
+    }
+
+    public static function manualDistributionBalanceText(Get $get): string
+    {
+        $totals = static::manualDistributionTotals($get);
+        $assigned = static::formatMoney($totals['assigned']);
+        $expected = static::formatMoney($totals['expected']);
+        $difference = $totals['difference'];
+
+        if (abs($difference) < 0.005) {
+            return 'Suma asignada: '.$assigned.' · Coincide con el gasto ('.$expected.').';
+        }
+
+        if ($difference > 0) {
+            return 'Suma asignada: '.$assigned.' · Faltan '.static::formatMoney($difference).' para igualar '.$expected.'.';
+        }
+
+        return 'Suma asignada: '.$assigned.' · Excede '.$expected.' en '.static::formatMoney(abs($difference)).'.';
+    }
+
+    public static function manualDistributionBalanceColor(Get $get): string
+    {
+        $difference = static::manualDistributionTotals($get)['difference'];
+
+        if (abs($difference) < 0.005) {
+            return 'success';
+        }
+
+        return $difference > 0 ? 'warning' : 'danger';
+    }
+
+    protected static function formatMoney(float $value): string
+    {
+        return '$'.ChileanNumber::format((string) round($value, 2));
     }
 
     public static function table(Table $table): Table

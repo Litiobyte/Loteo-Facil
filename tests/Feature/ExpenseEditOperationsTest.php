@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Filament\Admin\Resources\ExpenseResource;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\EditExpense;
 use App\Models\Expense;
 use App\Models\PartnerCharge;
+use App\Models\Propietario;
 use App\Models\User;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Filament\Actions\Testing\TestAction;
@@ -51,6 +53,31 @@ class ExpenseEditOperationsTest extends TestCase
         $this->assertSame(ExpenseStatus::Registered, $expense->fresh()->status);
         $this->assertSame('0.00', $expense->fresh()->funded_amount);
         $this->assertSame('Título corregido', $expense->fresh()->title);
+    }
+
+    public function test_manual_distribution_edit_rejects_a_sum_that_does_not_match_the_expense(): void
+    {
+        $owners = Propietario::factory()->count(2)->create();
+        $expense = Expense::factory()->registered()->create([
+            'amount' => '1000.00',
+            'distribution_type' => ExpenseDistributionType::Manual,
+            'manual_distribution' => [
+                ['propietario_id' => $owners[0]->id, 'amount' => '600.00'],
+                ['propietario_id' => $owners[1]->id, 'amount' => '400.00'],
+            ],
+        ]);
+
+        Livewire::test(EditExpense::class, ['record' => $expense->id])
+            ->fillForm([
+                'manual_distribution' => [
+                    ['propietario_id' => $owners[0]->id, 'amount' => 600],
+                    ['propietario_id' => $owners[1]->id, 'amount' => 300],
+                ],
+            ])
+            ->call('save')
+            ->assertHasFormErrors(['manual_distribution']);
+
+        $this->assertSame('400.00', $expense->fresh()->manual_distribution[1]['amount']);
     }
 
     public function test_registered_expense_can_be_deleted_with_confirmation(): void

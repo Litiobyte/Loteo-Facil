@@ -27,6 +27,7 @@ use Illuminate\Validation\ValidationException;
  * @property Carbon $expense_date
  * @property Carbon|null $due_date
  * @property ExpenseDistributionType $distribution_type
+ * @property array<int, array{propietario_id: int|string, amount: string|float|int}>|null $manual_distribution
  * @property ExpenseStatus $status
  * @property string $funded_amount
  * @property Carbon|null $distributed_at
@@ -62,6 +63,7 @@ class Expense extends Model
         'expense_date',
         'due_date',
         'distribution_type',
+        'manual_distribution',
         'status',
         'funded_amount',
         'distributed_at',
@@ -84,6 +86,7 @@ class Expense extends Model
             'expense_date' => 'date',
             'due_date' => 'date',
             'distribution_type' => ExpenseDistributionType::class,
+            'manual_distribution' => 'array',
             'status' => ExpenseStatus::class,
             'funded_amount' => 'decimal:2',
             'distributed_at' => 'datetime',

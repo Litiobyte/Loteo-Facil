@@ -41,7 +41,7 @@ class HistoricalOpeningService
             $this->guard->lockAndValidate($cutoff);
             Propietario::query()->lockForUpdate()->findOrFail($owner->id);
             if (PartnerCharge::query()->where('propietario_id', $owner->id)->exists()
-                || Collection::query()->where('propietario_id', $owner->id)->exists()
+                || Collection::query()->confirmed()->where('propietario_id', $owner->id)->exists()
                 || HistoricalAdjustment::query()->where('propietario_id', $owner->id)->exists()) {
                 throw new DomainException('No se puede establecer una apertura sobre movimientos existentes.');
             }

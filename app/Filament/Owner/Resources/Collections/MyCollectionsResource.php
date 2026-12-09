@@ -2,15 +2,23 @@
 
 namespace App\Filament\Owner\Resources\Collections;
 
+use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
+use App\Filament\Forms\ChileanNumberInput;
+use App\Filament\Forms\FinancialReceipt;
+use App\Filament\Owner\Resources\Collections\Pages\CreateCollection;
 use App\Filament\Owner\Resources\Collections\Pages\ListMyCollections;
 use App\Filament\Owner\Resources\Collections\Pages\ViewCollection;
 use App\Models\Collection;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
@@ -40,7 +48,55 @@ class MyCollectionsResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([]);
+        return $schema
+            ->components([
+                Section::make('Enviar pago')
+                    ->columns(['default' => 1, 'md' => 2])
+                    ->schema([
+                        DatePicker::make('collection_date')
+                            ->label('Fecha de pago')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->default(now())
+                            ->maxDate(now())
+                            ->required()
+                            ->validationMessages([
+                                'required' => 'La fecha de pago es obligatoria.',
+                                'max' => 'La fecha de pago no puede ser futura.',
+                            ]),
+                        Select::make('collection_method')
+                            ->label('Método de pago')
+                            ->native(false)
+                            ->required()
+                            ->options([
+                                CollectionMethod::Transferencia->value => CollectionMethod::Transferencia->getLabel(),
+                                CollectionMethod::Cheque->value => CollectionMethod::Cheque->getLabel(),
+                                CollectionMethod::Efectivo->value => CollectionMethod::Efectivo->getLabel(),
+                                CollectionMethod::Otro->value => CollectionMethod::Otro->getLabel(),
+                            ]),
+                        ChileanNumberInput::make('amount')
+                            ->label('Monto')
+                            ->required()
+                            ->minValue(0.01)
+                            ->prefix('$')
+                            ->rule('gt:0')
+                            ->validationMessages([
+                                'required' => 'El monto es obligatorio.',
+                                'gt' => 'El monto debe ser mayor a 0.',
+                            ]),
+                        TextInput::make('reference')
+                            ->label('Referencia')
+                            ->maxLength(255)
+                            ->helperText('Número de transferencia, depósito, cheque u otra referencia.'),
+                        Textarea::make('notes')
+                            ->label('Notas')
+                            ->rows(3)
+                            ->columnSpanFull(),
+                        Section::make('Comprobante (obligatorio)')
+                            ->columnSpanFull()
+                            ->schema(FinancialReceipt::fields(required: true)),
+                    ]),
+            ]);
     }
 
     public static function infolist(Schema $schema): Schema
@@ -72,11 +128,11 @@ class MyCollectionsResource extends Resource
                     ->money('CLP', locale: 'es_CL')
                     ->sortable()
                     ->summarize(Sum::make()->money('CLP', locale: 'es_CL')),
-                TextColumn::make('status')
+                TextColumn::make('confirmation_status')
                     ->label('Estado')
                     ->badge()
-                    ->formatStateUsing(fn (CollectionStatus|string $state): string => static::statusLabel($state))
-                    ->color(fn (CollectionStatus|string $state): string => static::statusColor($state)),
+                    ->formatStateUsing(fn (CollectionConfirmationStatus|string $state): string => static::confirmationLabel($state))
+                    ->color(fn (CollectionConfirmationStatus|string $state): string => static::confirmationColor($state)),
                 TextColumn::make('reference')
                     ->label('Referencia')
                     ->searchable()
@@ -144,7 +200,7 @@ class MyCollectionsResource extends Resource
 
     public static function canCreate(): bool
     {
-        return false;
+        return Auth::user()?->propietario !== null;
     }
 
     public static function canEdit(Model $record): bool
@@ -167,6 +223,7 @@ class MyCollectionsResource extends Resource
     {
         return [
             'index' => ListMyCollections::route('/'),
+            'create' => CreateCollection::route('/create'),
             'view' => ViewCollection::route('/{record}'),
         ];
     }
@@ -190,5 +247,27 @@ class MyCollectionsResource extends Resource
         $status = $state instanceof CollectionStatus ? $state : CollectionStatus::from($state);
 
         return $status === CollectionStatus::Cancelled ? 'danger' : 'success';
+    }
+
+    public static function confirmationLabel(CollectionConfirmationStatus|string $state): string
+    {
+        $status = $state instanceof CollectionConfirmationStatus ? $state : CollectionConfirmationStatus::from($state);
+
+        return match ($status) {
+            CollectionConfirmationStatus::Pending => 'Pendiente de confirmación',
+            CollectionConfirmationStatus::Confirmed => 'Confirmado',
+            CollectionConfirmationStatus::Rejected => 'Rechazado',
+        };
+    }
+
+    public static function confirmationColor(CollectionConfirmationStatus|string $state): string
+    {
+        $status = $state instanceof CollectionConfirmationStatus ? $state : CollectionConfirmationStatus::from($state);
+
+        return match ($status) {
+            CollectionConfirmationStatus::Pending => 'warning',
+            CollectionConfirmationStatus::Confirmed => 'success',
+            CollectionConfirmationStatus::Rejected => 'danger',
+        };
     }
 }

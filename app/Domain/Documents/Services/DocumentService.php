@@ -57,6 +57,9 @@ class DocumentService
         if ($module === null || ! $entity->exists) {
             throw ValidationException::withMessages(['entity' => 'Entidad documental no admitida.']);
         }
+        if (! app(DocumentAuthorizationService::class)->canAccessEntity($user, $entity)) {
+            throw ValidationException::withMessages(['entity' => 'No tiene acceso a la entidad del documento.']);
+        }
         $stored = null;
         try {
             return DB::transaction(function () use ($user, $entity, $type, $file, $module, $single, $categoryId, &$stored): Document {

@@ -38,7 +38,8 @@ class ViewCollection extends ViewRecord
                         TextEntry::make('collection_method')->label('Método de pago')->badge()->formatStateUsing(fn ($state): string => MyCollectionsResource::paymentMethodLabel($state)),
                         TextEntry::make('reference')->label('Referencia')->placeholder('-'),
                         TextEntry::make('amount')->label('Monto total')->money('CLP', locale: 'es_CL'),
-                        TextEntry::make('status')->label('Estado')->badge()->formatStateUsing(fn ($state): string => MyCollectionsResource::statusLabel($state))->color(fn ($state): string => MyCollectionsResource::statusColor($state)),
+                        TextEntry::make('confirmation_status')->label('Estado')->badge()->formatStateUsing(fn ($state): string => MyCollectionsResource::confirmationLabel($state))->color(fn ($state): string => MyCollectionsResource::confirmationColor($state)),
+                        TextEntry::make('rejection_reason')->label('Motivo de rechazo')->placeholder('-')->columnSpanFull(),
                         TextEntry::make('notes')->label('Notas')->columnSpanFull()->placeholder('-'),
                     ]),
             ]);
