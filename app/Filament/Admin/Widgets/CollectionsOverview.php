@@ -42,7 +42,7 @@ class CollectionsOverview extends StatsOverviewWidget
 
     private function money(mixed $amount): string
     {
-        return '$'.number_format((float) $amount, 0, ',', '.');
+        return '$'.number_format((float) $amount, 2, ',', '.');
     }
 
     public static function canView(): bool

@@ -23,9 +23,7 @@
                 </div>
             </div>
             <div class="od-controls">
-                @if (\App\Models\CommunitySetting::logoUrl() === asset('branding/logo-full-transparent.png'))
-                    <span class="od-context">{{ $communityName }}</span>
-                @endif
+                <span class="od-context">{{ $communityName }}</span>
                 <span class="od-context">{{ $usesShares && $usesLots ? 'Acciones y lotes' : ($usesShares ? 'Solo acciones' : 'Solo lotes') }}</span>
                 <span class="od-tag od-success">Portal del propietario</span>
             </div>
