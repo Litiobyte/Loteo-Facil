@@ -170,7 +170,7 @@ class EstadoDeCuenta extends Page implements HasTable
             'pendingCharges' => $pendingCharges,
             'resumen' => $resumen,
             'desglose' => $desglose,
-            'timeline' => $statement['timeline']->whereIn('type', ['charge', 'payment'])->take(20),
+            'timeline' => $statement['timeline']->whereIn('type', ['charge', 'payment'])->take(10),
             'movementCount' => $statement['timeline']->whereIn('type', ['charge', 'payment'])->count(),
             'monthComparison' => $this->monthComparison,
             'periodPaid' => (float) $statement['collections']->where('status.value', '!=', 'cancelled')->sum('amount'),
@@ -185,7 +185,8 @@ class EstadoDeCuenta extends Page implements HasTable
 
                 $query = ChargeSettlementPresentation::withAmounts(PartnerCharge::query())
                     ->where('propietario_id', $propietarioId)
-                    ->orderBy('due_date');
+                    ->orderBy('due_date')
+                    ->limit(10);
 
                 return $query;
             })
@@ -226,8 +227,7 @@ class EstadoDeCuenta extends Page implements HasTable
                     ->url(fn (PartnerCharge $record): string => MisCobrosResource::getUrl('view', ['record' => $record])),
             ])
             ->defaultSort('due_date', 'asc')
-            ->paginationPageOptions([10])
-            ->defaultPaginationPageOption(10)
+            ->paginated(false)
             ->emptyStateHeading('No hay cobros pendientes')
             ->emptyStateDescription('No tienes obligaciones con saldo por pagar.');
     }

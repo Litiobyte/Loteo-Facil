@@ -46,12 +46,16 @@ class EstadoDeCuentaTest extends TestCase
             ->assertSee('Saldo pendiente actual')
             ->assertSee('Mantención de mi comunidad')
             ->assertSee('Mis movimientos')
+            ->assertSee('Hasta 10 movimientos recientes del período.')
             ->assertDontSee('Tienes 1 cobros vencidos')
             ->assertSee('Comparación mes a mes')
             ->assertDontSee('Desglose por categoría')
             ->assertSee('Imprimir / PDF')
+            ->assertSee("root.classList.remove('dark')", false)
+            ->assertSee('color-scheme: light !important', false)
+            ->assertSee('print-color-adjust: exact', false)
             ->assertSee('.fi-main-ctn { display: block !important', false)
-            ->assertSee('.os-table tr, .os-sumline { break-inside: avoid; }', false)
+            ->assertSee('.os-table tr, .os-sumline, .owner-statement .fi-ta-row { break-inside: avoid; }', false)
             ->assertDontSee('Obligación privada de otro propietario')
             ->assertDontSee('Maqueta demostrativa');
     }
@@ -193,7 +197,7 @@ class EstadoDeCuentaTest extends TestCase
         $this->assertCount(3, $page->monthComparison);
     }
 
-    public function test_timeline_is_limited_to_twenty_items(): void
+    public function test_timeline_is_limited_to_ten_items(): void
     {
         [$user, $owner] = $this->createOwner();
         PartnerCharge::factory()->count(25)->create(['propietario_id' => $owner->id]);
@@ -203,7 +207,22 @@ class EstadoDeCuentaTest extends TestCase
         $page = new EstadoDeCuenta;
         $data = $this->invokeProtectedMethod($page, 'getViewData');
 
-        $this->assertCount(20, $data['timeline']);
+        $this->assertCount(10, $data['timeline']);
+    }
+
+    public function test_charges_table_is_limited_to_ten_records_without_pagination(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $charges = collect(range(1, 12))
+            ->map(fn (int $day): PartnerCharge => PartnerCharge::factory()->create([
+                'propietario_id' => $owner->id,
+                'due_date' => today()->addDays($day),
+            ]));
+        $this->actingAs($user);
+
+        Livewire::test(EstadoDeCuenta::class)
+            ->assertCanSeeTableRecords($charges->take(10))
+            ->assertCanNotSeeTableRecords($charges->slice(10)->values());
     }
 
     /**

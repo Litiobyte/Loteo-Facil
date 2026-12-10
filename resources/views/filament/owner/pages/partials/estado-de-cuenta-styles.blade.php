@@ -73,15 +73,25 @@
         .os-section-head { padding: 16px 14px 13px; } .os-summary { padding: 0 14px 15px; }
     }
     @media print {
+        html, body { color-scheme: light !important; background-color: #fff !important; }
         .fi-sidebar, .fi-topbar, .fi-header, .fi-notifications, .os-filterbar, .os-print, .owner-statement .fi-ta-header-toolbar, .owner-statement .fi-pagination { display: none !important; }
-        html, body { background-color: #fff !important; }
         .fi-layout { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
         .fi-main-ctn { display: block !important; height: auto !important; min-height: 0 !important; opacity: 1 !important; }
         .fi-main { display: block !important; height: auto !important; max-width: none !important; width: 100% !important; margin: 0 !important; padding-inline: 0 !important; }
         .fi-page-main { display: block !important; }
-        .owner-statement { padding: 0; background: white; } .os-mainlayout { display: block; }
+        .fi-body { color: #152238 !important; }
+        .owner-statement, .dark .owner-statement {
+            --os-green: #138747; --os-green-dark: #0a6535; --os-green-soft: #eaf7ef;
+            --os-ink: #152238; --os-muted: #758399; --os-line: #e4e9ee;
+            --os-bg: #f5f7f8; --os-white: #fff; --os-red: #c83d42; --os-red-bg: #fff0ef;
+            --os-amber: #9a621b; --os-amber-bg: #fff4df;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact;
+            color-scheme: light; padding: 0; background: white;
+        }
+        .os-mainlayout { display: block; }
         .os-column { display: block; } .os-panel { margin-bottom: 14px; box-shadow: none; }
-        .os-table tr, .os-sumline { break-inside: avoid; }
+        .os-table thead, .owner-statement .fi-ta-table thead { display: table-header-group; }
+        .os-table tr, .os-sumline, .owner-statement .fi-ta-row { break-inside: avoid; }
         .os-tablewrap { overflow: visible; } .os-table { min-width: 0; }
     }
 </style>
