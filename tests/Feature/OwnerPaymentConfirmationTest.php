@@ -16,6 +16,7 @@ use App\Models\Propietario;
 use App\Models\User;
 use DomainException;
 use Filament\Facades\Filament;
+use Filament\Support\Enums\Width;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -35,7 +36,7 @@ class OwnerPaymentConfirmationTest extends TestCase
         Storage::fake('documents');
     }
 
-    public function test_owner_submits_a_payment_pending_confirmation_with_mandatory_receipt(): void
+    public function test_owner_submits_a_payment_pending_confirmation_with_receipt(): void
     {
         [$user, $owner] = $this->createOwner();
         $type = $this->receiptType('owner');
@@ -66,10 +67,9 @@ class OwnerPaymentConfirmationTest extends TestCase
         ]);
     }
 
-    public function test_owner_submission_requires_a_receipt(): void
+    public function test_owner_submission_does_not_require_a_receipt(): void
     {
-        [$user] = $this->createOwner();
-        $this->receiptType('owner');
+        [$user, $owner] = $this->createOwner();
 
         Filament::setCurrentPanel(Filament::getPanel('owner'));
         $this->actingAs($user);
@@ -78,7 +78,22 @@ class OwnerPaymentConfirmationTest extends TestCase
             'collection_date' => today()->toDateString(),
             'collection_method' => 'transferencia',
             'amount' => 15000,
-        ])->call('create')->assertHasFormErrors(['receipt']);
+        ])->call('create')->assertHasNoFormErrors();
+
+        $payment = Collection::query()->sole();
+        $this->assertSame($owner->id, $payment->propietario_id);
+        $this->assertSame(CollectionConfirmationStatus::Pending, $payment->confirmation_status);
+        $this->assertSame(0, Document::query()->count());
+    }
+
+    public function test_create_payment_page_uses_full_width(): void
+    {
+        [$user] = $this->createOwner();
+
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        $this->actingAs($user);
+
+        $this->assertSame(Width::Full, Livewire::test(CreateCollection::class)->instance()->getMaxContentWidth());
     }
 
     public function test_owner_submission_is_blocked_in_a_closed_period(): void

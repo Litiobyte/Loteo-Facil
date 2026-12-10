@@ -12,7 +12,7 @@ class FinancialReceiptPreviewController extends Controller
     {
         abort_unless($request->hasValidSignature(), 403);
         abort_unless(
-            $request->user()?->hasAnyRole(['admin', 'super_admin'])
+            $request->user() !== null
                 && (int) $request->query('user') === $request->user()->getKey(),
             403,
         );
