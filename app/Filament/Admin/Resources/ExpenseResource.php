@@ -206,7 +206,8 @@ class ExpenseResource extends Resource
                                                 'methods' => static::customDistributionMethods(),
                                                 'amount' => ChileanNumber::normalize($get('amount')),
                                                 'rows' => is_array($get('manual_distribution')) ? $get('manual_distribution') : [],
-                                                'editable' => $operation === 'create' || $record?->status === ExpenseStatus::Registered,
+                                                'editable' => in_array($operation, ['create', 'edit'], true)
+                                                    && ($operation === 'create' || $record?->status === ExpenseStatus::Registered),
                                             ]),
                                         Placeholder::make('manual_distribution_balance')
                                             ->hiddenLabel()
