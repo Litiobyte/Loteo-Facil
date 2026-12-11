@@ -98,7 +98,7 @@ class Expense extends Model
     }
 
     /**
-     * Las fechas futuras solo se permiten en instancias con una cabeza asociada.
+     * Los gastos cabeza admiten fechas futuras de hasta 6 meses.
      */
     protected static function booted(): void
     {
@@ -109,7 +109,9 @@ class Expense extends Model
                 'title' => ['required', 'string', 'max:200'],
                 'description' => ['nullable', 'string', 'max:500'],
                 'amount' => ['required', 'numeric', 'gt:0'],
-                'expense_date' => array_filter(['required', 'date', $expense->parent_expense_id === null ? 'before_or_equal:today' : null]),
+                'expense_date' => array_filter(['required', 'date', $expense->parent_expense_id === null
+                    ? 'before_or_equal:'.now()->addMonthsNoOverflow(6)->toDateString()
+                    : null]),
                 'due_date' => ['nullable', 'date', 'after_or_equal:expense_date'],
                 'distribution_type' => [
                     'required',
