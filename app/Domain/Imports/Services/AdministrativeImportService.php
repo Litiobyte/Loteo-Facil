@@ -233,7 +233,7 @@ class AdministrativeImportService
         return $this->definition->normalize($type, $data);
     }
 
-    public function execute(DataImport $import, User $actor, bool $confirmed): DataImport
+    public function execute(DataImport $import, User $actor, bool $confirmed, bool $skipWelcomeEmail = false): DataImport
     {
         /** La importación por lotes (incluido hashing bcrypt por propietario) supera el límite por defecto de PHP en peticiones web. */
         set_time_limit(0);
@@ -243,7 +243,7 @@ class AdministrativeImportService
             throw ValidationException::withMessages(['confirmed' => 'Debe confirmar explícitamente la ejecución.']);
         }
 
-        return DB::transaction(function () use ($import, $actor): DataImport {
+        return DB::transaction(function () use ($import, $actor, $skipWelcomeEmail): DataImport {
             /** Serializa también creaciones sin registro previo entre importaciones de esta instalación. */
             CommunitySetting::query()->whereKey($import->community_setting_id)->lockForUpdate()->firstOrFail();
             $import = DataImport::query()->lockForUpdate()->findOrFail($import->id);
@@ -253,6 +253,7 @@ class AdministrativeImportService
             if ($import->status !== 'preview') {
                 throw ValidationException::withMessages(['import' => 'Primero debe validar y previsualizar.']);
             }
+            $import->update(['skip_welcome_email' => $import->type === 'owners' && $skipWelcomeEmail]);
             $totals = ['created_count' => 0, 'updated_count' => 0, 'skipped_count' => 0, 'error_count' => 0];
             $import->rows()->chunkById(100, function ($rows) use ($import, $actor, &$totals): void {
                 foreach ($rows as $row) {
@@ -303,7 +304,7 @@ class AdministrativeImportService
                                         $created = Propietario::query()->create($data);
                                         $row->target_id = $created->id;
                                     } else {
-                                        [$account, $owner] = $this->ownerAccounts->createAccount($data);
+                                        [$account, $owner] = $this->ownerAccounts->createAccount($data, ! $import->skip_welcome_email);
                                         $row->target_id = $owner->id;
                                     }
                                 }

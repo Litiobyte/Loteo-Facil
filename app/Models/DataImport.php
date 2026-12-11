@@ -22,7 +22,7 @@ class DataImport extends Model
 
     protected function casts(): array
     {
-        return ['headers' => 'array', 'mapping' => 'array', 'executed_at' => 'datetime'];
+        return ['headers' => 'array', 'mapping' => 'array', 'executed_at' => 'datetime', 'skip_welcome_email' => 'boolean'];
     }
 
     public function rows(): HasMany

@@ -63,7 +63,7 @@ class OwnerImportAccountService
      * @param  array<string, mixed>  $data
      * @return array{0: User, 1: Propietario, 2: string}
      */
-    public function createAccount(array $data): array
+    public function createAccount(array $data, bool $sendWelcomeEmail = true): array
     {
         $email = mb_strtolower((string) ($data['email'] ?? ''));
         $rut = ChileanRut::normalize((string) ($data['rut'] ?? ''));
@@ -73,7 +73,7 @@ class OwnerImportAccountService
         $password = $this->initialPassword($rut, (string) ($data['apellido'] ?? ''));
         $nombre = trim((string) ($data['nombre'] ?? ''));
 
-        return DB::transaction(function () use ($data, $email, $password, $nombre): array {
+        return DB::transaction(function () use ($data, $email, $password, $nombre, $sendWelcomeEmail): array {
             $user = User::query()->create([
                 'name' => $nombre !== '' ? $nombre : 'Propietario',
                 'email' => $email,
@@ -84,7 +84,9 @@ class OwnerImportAccountService
             $propietario = Propietario::query()->create($this->ownerAttributes($data) + ['user_id' => $user->id]);
             Validator::make(['propietario_id' => $propietario->id], ['propietario_id' => ['required', 'integer', 'exists:propietarios,id']])->validate();
             $this->assertRoles($user);
-            $user->sendWelcomeNotification();
+            if ($sendWelcomeEmail) {
+                $user->sendWelcomeNotification();
+            }
 
             return [$user, $propietario, $password];
         });
@@ -92,13 +94,15 @@ class OwnerImportAccountService
 
     /**
      * RUT normalizado sin puntos, con guion y DV mayúsculo, seguido del
-     * apellido en minúsculas, sin tildes ni espacios. Ej: 12345678-5perez.
+     * apellido en minúsculas, conservando ñ, sin otras tildes ni espacios.
+     * Ej: 12345678-5muñoz.
      */
     public function initialPassword(string $rut, string $apellido): string
     {
         $normalizedRut = str_replace('.', '', $rut);
-        $apellido = Str::ascii(mb_strtolower($apellido));
-        $apellido = preg_replace('/[^a-z0-9]/', '', str_replace(' ', '', $apellido)) ?? '';
+        $apellido = mb_strtolower(\Normalizer::normalize($apellido, \Normalizer::FORM_C));
+        $apellido = implode('ñ', array_map(fn (string $part): string => Str::ascii($part), explode('ñ', $apellido)));
+        $apellido = preg_replace('/[^a-z0-9ñ]/u', '', $apellido) ?? '';
 
         return $normalizedRut.$apellido;
     }

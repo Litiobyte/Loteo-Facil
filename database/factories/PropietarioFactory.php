@@ -31,7 +31,7 @@ class PropietarioFactory extends Factory
             'nombre' => fake()->firstName(),
             'apellido' => fake()->lastName(),
             'rut' => fake()->unique()->numerify('########-#'),
-            'telefono' => fake()->phoneNumber(),
+            'telefono' => fake()->numerify('+569########'),
             'direccion' => fake()->streetAddress(),
             'region_id' => $region?->id,
             'comuna_id' => $comuna?->id,

@@ -97,7 +97,7 @@ class ManageUsers extends Page
             'data.profesion' => ['nullable', 'string', 'max:120'],
             'data.nacionalidad' => ['nullable', 'string', 'max:120'],
             'data.email' => ['required', 'email', 'max:255', Rule::unique('propietarios', 'email')->ignore($owner)],
-            'data.telefono' => ['nullable', 'string', 'max:50'],
+            'data.telefono' => ['nullable', 'string', 'regex:'.Propietario::PHONE_PATTERN],
             'data.direccion' => ['nullable', 'string', 'max:255'],
             'data.region_id' => ['nullable', 'integer', Rule::exists('regiones', 'id')],
             'data.comuna_id' => ['nullable', 'integer', Rule::exists('comunas', 'id')->where('region_id', $this->data['region_id'])],

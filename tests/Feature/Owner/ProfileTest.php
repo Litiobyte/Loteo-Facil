@@ -56,7 +56,7 @@ class ProfileTest extends TestCase
             ->assertSee('class="op-field op-missing" wire:key="profile-region_id"', false)
             ->assertSee('<span class="op-todo-icon" aria-hidden="true">!</span>', false)
             ->assertSee('Completar tu información facilita la comunicación')
-            ->set('data.telefono', '+56 9 1234 5678')
+            ->set('data.telefono', '+56912345678')
             ->assertViewHas('percentage', 70)
             ->assertDontSee('class="op-field op-missing" wire:key="profile-telefono"', false)
             ->assertDontSee('href="#profile-telefono"', false)
@@ -89,7 +89,7 @@ class ProfileTest extends TestCase
             ->set('data.nombre', 'Nombre actualizado')
             ->set('data.apellido', 'Apellido actualizado')
             ->set('data.email', 'contacto@example.cl')
-            ->set('data.telefono', '+56 9 1234 5678')
+            ->set('data.telefono', '+123456789012345')
             ->set('data.rut', '12.345.678-5')
             ->set('data.user_id', $other->user_id)
             ->set('data.id', $other->id)
@@ -99,7 +99,7 @@ class ProfileTest extends TestCase
         $this->assertDatabaseHas('propietarios', [
             'id' => $owner->id, 'user_id' => $user->id, 'nombre' => 'Nombre actualizado',
             'apellido' => 'Apellido actualizado', 'email' => 'contacto@example.cl',
-            'telefono' => '+56 9 1234 5678', 'rut' => '12345678-5',
+            'telefono' => '+123456789012345', 'rut' => '12345678-5',
         ]);
         $this->assertSame($before, $other->fresh()->getAttributes());
         $this->assertSame($user->email, $user->fresh()->email);
@@ -124,7 +124,9 @@ class ProfileTest extends TestCase
             'bad email' => ['email', 'not-an-email'],
             'bad rut' => ['rut', '12345678-9'],
             'malformed rut' => ['rut', ['invalid']],
-            'long phone' => ['telefono', str_repeat('1', 51)],
+            'long phone' => ['telefono', str_repeat('1', 16)],
+            'long international phone' => ['telefono', '+'.str_repeat('1', 16)],
+            'phone letters' => ['telefono', '123abc'],
             'unknown region' => ['region_id', 999999],
         ];
     }
@@ -204,7 +206,7 @@ class ProfileTest extends TestCase
         [$user, $owner] = $this->createOwner();
         $region = Region::query()->create(['nombre' => 'Región de prueba']);
         $commune = Comuna::query()->create(['nombre' => 'Comuna de prueba', 'region_id' => $region->id]);
-        $owner->update(['telefono' => '+56 9 1234 5678', 'direccion' => 'Calle Falsa 123', 'region_id' => $region->id, 'comuna_id' => $commune->id]);
+        $owner->update(['telefono' => '+56912345678', 'direccion' => 'Calle Falsa 123', 'region_id' => $region->id, 'comuna_id' => $commune->id]);
         $this->actingAs($user);
 
         $this->assertTrue($owner->isProfileComplete());

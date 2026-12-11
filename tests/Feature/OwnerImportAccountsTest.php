@@ -3,12 +3,15 @@
 namespace Tests\Feature;
 
 use App\Domain\Imports\Services\AdministrativeImportService;
+use App\Domain\Imports\Services\ImportDefinition;
 use App\Domain\Imports\Services\OwnerImportAccountService;
 use App\Models\CommunitySetting;
 use App\Models\Propietario;
 use App\Models\User;
+use App\Notifications\WelcomeUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Role;
@@ -154,7 +157,85 @@ class OwnerImportAccountsTest extends TestCase
     {
         $service = app(OwnerImportAccountService::class);
         $this->assertSame('12345678-5perezgomez', $service->initialPassword('12.345.678-5', 'Pérez Gómez'));
-        $this->assertSame('9nandu', $service->initialPassword('9', 'ÑáNdú'));
+        $this->assertSame('9ñandu', $service->initialPassword('9', 'ÑáNdú'));
+        $this->assertSame('9muñoz', $service->initialPassword('9', "Mun\u{0303}oz!"));
+    }
+
+    #[DataProvider('welcomeOptions')]
+    public function test_welcome_email_can_be_omitted_for_the_entire_import(bool $skip): void
+    {
+        Notification::fake();
+        $import = $this->service->start($this->csv([
+            ['12.345.678-5', 'Ana', 'Muñoz', 'ana@example.cl', ''],
+            ['6-k', 'Luis', 'Peña', 'luis@example.cl', ''],
+        ]), 'owners', $this->admin);
+        $preview = $this->service->preview($import, ['rut' => 0, 'nombre' => 1, 'apellido' => 2, 'email' => 3], 'skip', $this->admin);
+        $executed = $skip
+            ? $this->service->execute($preview, $this->admin, true, true)
+            : $this->service->execute($preview, $this->admin, true);
+
+        $this->assertSame(2, $executed->created_count);
+        $this->assertSame($skip, $executed->skip_welcome_email);
+        foreach (Propietario::all() as $owner) {
+            $this->assertTrue($owner->user->must_change_password);
+            if ($skip) {
+                Notification::assertNotSentTo($owner->user, WelcomeUser::class);
+            } else {
+                Notification::assertSentTo($owner->user, WelcomeUser::class);
+            }
+        }
+        $this->assertTrue(app('hash')->check('12345678-5muñoz', User::where('email', 'ana@example.cl')->firstOrFail()->password));
+        $this->service->execute($executed, $this->admin, true, ! $skip);
+        $this->assertSame($skip, $executed->fresh()->skip_welcome_email);
+        Notification::assertCount($skip ? 0 : 2);
+    }
+
+    public static function welcomeOptions(): array
+    {
+        return ['default sends' => [false], 'omit all' => [true]];
+    }
+
+    public function test_import_unique_rules_ignore_only_the_target_owner(): void
+    {
+        $first = Propietario::factory()->create(['rut' => '12345678-5']);
+        $other = Propietario::factory()->create(['rut' => '6-K']);
+        $definition = app(ImportDefinition::class);
+
+        $this->assertSame([], $definition->errors('owners', ['rut' => $first->rut, 'email' => $first->email], $first, null));
+        $errors = $definition->errors('owners', ['rut' => $other->rut, 'email' => $other->email], $first, null);
+        $this->assertCount(2, $errors);
+    }
+
+    public function test_conflicting_owner_email_is_rejected_in_preview_without_writes(): void
+    {
+        $owner = Propietario::factory()->create(['rut' => '12345678-5']);
+        $other = Propietario::factory()->create(['rut' => '6-K']);
+        $import = $this->service->start($this->csv([[$owner->rut, 'Ana', 'Pérez', $other->email, '']]), 'owners', $this->admin);
+        $preview = $this->service->preview($import, ['rut' => 0, 'nombre' => 1, 'apellido' => 2, 'email' => 3], 'update', $this->admin);
+
+        $this->assertSame(1, $preview->error_count);
+        $this->assertSame('error', $preview->rows()->firstOrFail()->action);
+        $this->assertNotEmpty($preview->rows()->firstOrFail()->errors);
+        $this->assertNotSame($other->email, $owner->fresh()->email);
+    }
+
+    #[DataProvider('phoneOptions')]
+    public function test_phone_is_validated_in_preview(string $phone, bool $valid): void
+    {
+        $import = $this->service->start($this->csv([['12.345.678-5', 'Ana', 'Pérez', 'ana@example.cl', $phone]]), 'owners', $this->admin);
+        $preview = $this->service->preview($import, ['rut' => 0, 'nombre' => 1, 'apellido' => 2, 'email' => 3, 'telefono' => 4], 'skip', $this->admin);
+        $this->assertSame($valid ? 0 : 1, $preview->error_count);
+    }
+
+    public static function phoneOptions(): array
+    {
+        return [
+            '15 digits' => ['123456789012345', true],
+            'plus and 15 digits' => ['+123456789012345', true],
+            '16 digits' => ['1234567890123456', false],
+            'plus and 16 digits' => ['+1234567890123456', false],
+            'letters' => ['123abc', false],
+        ];
     }
 
     private function csv(array $rows): UploadedFile

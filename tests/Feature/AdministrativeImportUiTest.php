@@ -16,10 +16,12 @@ use App\Models\Lote;
 use App\Models\Propietario;
 use App\Models\Region;
 use App\Models\User;
+use App\Notifications\WelcomeUser;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Livewire\Features\SupportTesting\Testable;
@@ -76,6 +78,29 @@ class AdministrativeImportUiTest extends TestCase
         $page->set('file', $file)
             ->assertSee('Archivo cargado correctamente')
             ->assertSee('propietarios.csv');
+    }
+
+    public function test_owner_import_can_skip_all_welcome_emails_and_preserve_the_choice(): void
+    {
+        Notification::fake();
+        $page = Livewire::test(ImportOwners::class)
+            ->set('file', UploadedFile::fake()->createWithContent('owners.csv', "rut,nombre,apellido,email\n12.345.678-5,Ana,Muñoz,ana@example.cl\n"))
+            ->call('uploadFile')->assertHasNoErrors()
+            ->call('preview')->assertHasNoErrors()
+            ->call('review')
+            ->assertSet('skipWelcomeEmail', false)
+            ->assertSee('Omitir correos de bienvenida')
+            ->set('skipWelcomeEmail', true)
+            ->set('confirmed', true)
+            ->call('execute')->assertHasNoErrors();
+
+        $import = DataImport::findOrFail($page->get('importId'));
+        $this->assertTrue($import->skip_welcome_email);
+        $this->assertSame('completed', $import->status);
+        $owner = Propietario::where('email', 'ana@example.cl')->firstOrFail();
+        Notification::assertNotSentTo($owner->user, WelcomeUser::class);
+        Livewire::withQueryParams(['import' => $import->id])->test(ImportOwners::class)
+            ->assertSet('skipWelcomeEmail', true);
     }
 
     public function test_removing_file_clears_its_validation_errors(): void

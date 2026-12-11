@@ -162,7 +162,9 @@
                                 <x-filament::input.wrapper>
                                     <x-filament::input
                                         id="correct-{{ $row->id }}-{{ $field }}"
-                                        type="text"
+                                        :type="$field === 'telefono' ? 'tel' : 'text'"
+                                        :maxlength="$field === 'telefono' ? 16 : null"
+                                        :pattern="$field === 'telefono' ? '\+?[0-9]{1,15}' : null"
                                         wire:model="editingData.{{ $field }}"
                                         wire:key="correct-{{ $row->id }}-{{ $field }}"
                                         wire:keydown.enter.prevent="saveRow"

@@ -67,7 +67,8 @@
                                             @else
                                                 <input id="profile-{{ $field }}" wire:model.live.debounce.400ms="data.{{ $field }}"
                                                     type="{{ $field === 'email' ? 'email' : ($field === 'telefono' ? 'tel' : 'text') }}"
-                                                    maxlength="{{ $field === 'rut' ? 20 : (in_array($field, ['profesion', 'nacionalidad']) ? 120 : ($field === 'telefono' ? 50 : 255)) }}"
+                                                    maxlength="{{ $field === 'rut' ? 20 : (in_array($field, ['profesion', 'nacionalidad']) ? 120 : ($field === 'telefono' ? 16 : 255)) }}"
+                                                    @if ($field === 'telefono') pattern="\+?[0-9]{1,15}" title="Hasta 15 dígitos, con + inicial opcional" @endif
                                                     autocomplete="{{ ['nombre' => 'given-name', 'apellido' => 'family-name', 'email' => 'email', 'telefono' => 'tel', 'direccion' => 'street-address'][$field] ?? 'off' }}"
                                                     @required(in_array($field, ['nombre', 'apellido', 'rut', 'email']))
                                                     aria-describedby="error-{{ $field }}" @error("data.$field") aria-invalid="true" @enderror>

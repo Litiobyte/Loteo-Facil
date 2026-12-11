@@ -90,7 +90,10 @@ class PropietarioResource extends Resource
                 ->dehydrated(fn (?Propietario $record): bool => $record === null || (bool) Filament::auth()->user()?->hasRole('super_admin')),
             TextInput::make('telefono')
                 ->label('Telefono')
-                ->maxLength(50),
+                ->tel()
+                ->maxLength(16)
+                ->rule('regex:'.Propietario::PHONE_PATTERN)
+                ->helperText('Hasta 15 dígitos, con + inicial opcional.'),
             TextInput::make('direccion')
                 ->label('Direccion')
                 ->maxLength(255),
