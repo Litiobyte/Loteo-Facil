@@ -350,6 +350,19 @@ class ImportFinancial extends ImportWizard
         return $this->csvDownload('gastos-disponibles-para-vincular.csv', $rows);
     }
 
+    public function downloadExpenseCategories(): StreamedResponse
+    {
+        abort_unless(static::canAccess() && $this->step === 1 && $this->financialType === 'expenses', 403);
+        $rows = (function (): \Generator {
+            yield ['categoria_id', 'categoria'];
+            foreach (app(ExpenseCategoryResolver::class)->options() as $id => $name) {
+                yield [$id, $name];
+            }
+        })();
+
+        return $this->csvDownload('categorias-gastos.csv', $rows);
+    }
+
     public function downloadReport(bool $errorsOnly = false): StreamedResponse
     {
         $import = $this->getImport();

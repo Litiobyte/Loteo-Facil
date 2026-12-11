@@ -104,13 +104,19 @@ class RecurringExpenseServiceTest extends TestCase
         $this->assertSame(ExpenseStatus::Registered, $head->fresh()->status);
     }
 
-    public function test_future_head_is_rejected_but_future_child_is_allowed(): void
+    public function test_future_head_is_allowed_up_to_six_months(): void
+    {
+        $head = Expense::factory()->create(['expense_date' => now()->addMonth()->toDateString(), 'due_date' => null]);
+        $this->assertNotNull($head->id);
+    }
+
+    public function test_future_head_beyond_six_months_is_rejected_but_future_child_is_allowed(): void
     {
         $head = Expense::factory()->create(['expense_date' => now()->toDateString(), 'due_date' => null]);
-        $child = Expense::factory()->create(['parent_expense_id' => $head->id, 'expense_date' => now()->addMonth()->toDateString(), 'due_date' => null]);
+        $child = Expense::factory()->create(['parent_expense_id' => $head->id, 'expense_date' => now()->addMonthsNoOverflow(7)->toDateString(), 'due_date' => null]);
         $this->assertNotNull($child->id);
         $this->expectException(ValidationException::class);
-        Expense::factory()->create(['expense_date' => now()->addMonth()->toDateString(), 'due_date' => null]);
+        Expense::factory()->create(['expense_date' => now()->addMonthsNoOverflow(7)->toDateString(), 'due_date' => null]);
     }
 
     public function test_future_registered_child_can_generate_charges(): void

@@ -65,7 +65,7 @@ class UserManagementAuthorizationTest extends TestCase
         $this->assertTrue(Gate::forUser($admin)->allows('create', User::class));
 
         $this->assertTrue(Gate::forUser($admin)->allows('update', $propietario));
-        $this->assertTrue(Gate::forUser($admin)->allows('delete', $propietario));
+        $this->assertFalse(Gate::forUser($admin)->allows('delete', $propietario));
 
         $this->assertFalse(Gate::forUser($admin)->allows('update', $otherAdmin));
         $this->assertFalse(Gate::forUser($admin)->allows('delete', $otherAdmin));

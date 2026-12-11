@@ -154,14 +154,17 @@ class ExpenseResource extends Resource
                                             ->required()
                                             ->native(false)
                                             ->displayFormat('d/m/Y')
-                                            ->maxDate(now())
+                                            ->maxDate(fn (): Carbon => now()->addMonthsNoOverflow(6))
+                                            ->validationMessages(['maxDate' => 'La fecha de gasto no puede ser mayor a 6 meses en el futuro.'])
+                                            ->helperText('Permite fechas futuras hasta 6 meses.')
                                             ->live(),
                                         DatePicker::make('due_date')
                                             ->validatedWhenNotDehydrated(false)
                                             ->label('Fecha de vencimiento')
                                             ->native(false)
                                             ->displayFormat('d/m/Y')
-                                            ->afterOrEqual('expense_date'),
+                                            ->after('expense_date')
+                                            ->validationMessages(['after' => 'La fecha de vencimiento debe ser mayor a la fecha de gasto.']),
                                         Select::make('distribution_type')
                                             ->validatedWhenNotDehydrated(false)
                                             ->label('Tipo de distribución')

@@ -48,8 +48,26 @@ class UserPolicy
 
     public function delete(User $user, User $model): bool
     {
+        if ($user->is($model)) {
+            return false;
+        }
+
+        return $user->hasRole('super_admin');
+    }
+
+    public function deleteAny(User $user): bool
+    {
+        return $user->hasRole('super_admin');
+    }
+
+    public function block(User $user, User $model): bool
+    {
+        if ($user->is($model)) {
+            return false;
+        }
+
         if ($user->hasRole('super_admin')) {
-            return true;
+            return ! $model->hasRole('super_admin');
         }
 
         if ($user->hasRole('admin')) {
@@ -57,11 +75,6 @@ class UserPolicy
         }
 
         return false;
-    }
-
-    public function deleteAny(User $user): bool
-    {
-        return $user->hasRole('super_admin');
     }
 
     public function changeAssociatedPassword(User $user, User $model): bool

@@ -7,6 +7,7 @@ use App\Filament\Auth\ResetPassword;
 use App\Filament\Owner\Auth\ChangePassword;
 use App\Filament\Owner\Auth\Login;
 use App\Filament\Owner\Pages\Dashboard;
+use App\Http\Middleware\EnsureUserIsNotBlocked;
 use App\Http\Middleware\RequireOwnerPasswordChange;
 use App\Models\CommunitySetting;
 use Filament\Http\Middleware\Authenticate;
@@ -86,6 +87,7 @@ class OwnerPanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
             ])
             ->authMiddleware([
+                EnsureUserIsNotBlocked::class,
                 Authenticate::class,
                 RequireOwnerPasswordChange::class,
             ]);

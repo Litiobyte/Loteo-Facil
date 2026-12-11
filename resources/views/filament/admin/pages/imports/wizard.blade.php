@@ -285,6 +285,9 @@
                                 @if ($type === 'financial' && $this->financialType === 'funding_payments')
                                     <x-filament::button type="button" color="gray" outlined icon="heroicon-o-document-arrow-down" wire:click="downloadAvailableExpenses">Descargar gastos disponibles para vincular</x-filament::button>
                                 @endif
+                                @if ($type === 'financial' && $this->financialType === 'expenses')
+                                    <x-filament::button type="button" color="gray" outlined icon="heroicon-o-document-arrow-down" wire:click="downloadExpenseCategories">Descargar categorías de gastos</x-filament::button>
+                                @endif
                             </div>
                         </div>
                     </div>

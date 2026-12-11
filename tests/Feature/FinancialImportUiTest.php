@@ -260,6 +260,32 @@ class FinancialImportUiTest extends TestCase
         $this->assertDatabaseCount('expenses', 0);
     }
 
+    public function test_expense_categories_are_downloadable_on_first_screen(): void
+    {
+        $category = ExpenseCategory::factory()->create(['name' => 'Contabilidad', 'is_active' => true]);
+        ExpenseCategory::factory()->create(['name' => 'Inactiva', 'is_active' => false]);
+
+        $page = Livewire::test(ImportFinancial::class)->call('selectFinancialType', 'expenses')
+            ->assertSee('Descargar categorías de gastos')
+            ->call('downloadExpenseCategories')->assertFileDownloaded('categorias-gastos.csv');
+
+        $response = $page->instance()->downloadExpenseCategories();
+        ob_start();
+        $response->sendContent();
+        $csv = ob_get_clean();
+        $this->assertStringContainsString('categoria_id,categoria', $csv);
+        $this->assertStringContainsString($category->id.',Contabilidad', $csv);
+        $this->assertStringNotContainsString('Inactiva', $csv);
+    }
+
+    public function test_admin_cannot_download_expense_categories(): void
+    {
+        $initial = Livewire::test(ImportFinancial::class)->call('selectFinancialType', 'expenses');
+        $this->superAdmin->syncRoles(['admin']);
+
+        $initial->call('downloadExpenseCategories')->assertForbidden();
+    }
+
     public function test_historical_charge_option_is_removed_and_cannot_be_selected(): void
     {
         Livewire::test(ImportFinancial::class)
