@@ -16,8 +16,8 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'must_change_password'])]
-#[Hidden(['password', 'remember_token', 'must_change_password'])]
+#[Fillable(['name', 'email', 'password', 'must_change_password', 'blocked_at'])]
+#[Hidden(['password', 'remember_token', 'must_change_password', 'blocked_at'])]
 class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
@@ -50,11 +50,20 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
+        if ($this->isBlocked()) {
+            return false;
+        }
+
         return match ($panel->getId()) {
             'admin' => $this->hasAnyRole(['super_admin', 'admin']),
             'owner' => $this->hasRole('propietario'),
             default => false,
         };
+    }
+
+    public function isBlocked(): bool
+    {
+        return $this->blocked_at !== null;
     }
 
     /**
@@ -68,6 +77,7 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',
+            'blocked_at' => 'datetime',
         ];
     }
 }

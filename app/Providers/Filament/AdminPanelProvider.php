@@ -16,6 +16,7 @@ use App\Filament\Admin\Widgets\TopDelinquentOwnersWidget;
 use App\Filament\Admin\Widgets\TotalOwnersStatWidget;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Http\Middleware\EnsureUserIsNotBlocked;
 use App\Models\CommunitySetting;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -115,6 +116,7 @@ class AdminPanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
             ])
             ->authMiddleware([
+                EnsureUserIsNotBlocked::class,
                 Authenticate::class,
             ]);
     }

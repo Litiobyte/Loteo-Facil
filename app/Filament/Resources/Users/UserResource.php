@@ -96,6 +96,12 @@ class UserResource extends Resource
                     ->state(fn (User $record): string => $record->propietario
                         ? $record->propietario->nombre_completo.($record->secondary_propietario_id ? ' (solo lectura)' : ' (principal)')
                         : 'Sin asociar'),
+                TextColumn::make('status')
+                    ->label('Estado')
+                    ->state(fn (User $record): string => $record->isBlocked() ? 'Bloqueado' : 'Activo')
+                    ->badge()
+                    ->color(fn (string $state): string => $state === 'Bloqueado' ? 'danger' : 'success')
+                    ->toggleable(),
                 TextColumn::make('roles.name')
                     ->label('Rol')
                     ->sortable(query: function (Builder $query, string $direction): Builder {
@@ -117,6 +123,21 @@ class UserResource extends Resource
                     ->preload(),
             ])
             ->recordActions([
+                Action::make('blockUser')
+                    ->label(fn (User $record): string => $record->isBlocked() ? 'Desbloquear' : 'Bloquear')
+                    ->icon(fn (User $record): Heroicon => $record->isBlocked() ? Heroicon::OutlinedLockOpen : Heroicon::OutlinedLockClosed)
+                    ->color(fn (User $record): string => $record->isBlocked() ? 'success' : 'danger')
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (User $record): string => $record->isBlocked()
+                        ? 'El usuario volvera a poder acceder a su panel.'
+                        : 'El usuario no podra acceder a su panel ni iniciar sesion.')
+                    ->visible(fn (User $record): bool => Gate::allows('block', $record))
+                    ->action(function (User $record): void {
+                        Gate::authorize('block', $record);
+
+                        $record->forceFill(['blocked_at' => $record->isBlocked() ? null : now()])->save();
+                    })
+                    ->successNotificationTitle(fn (User $record): string => $record->isBlocked() ? 'Usuario desbloqueado' : 'Usuario bloqueado'),
                 Action::make('resendInvitation')
                     ->label('Reenviar invitación')
                     ->requiresConfirmation()

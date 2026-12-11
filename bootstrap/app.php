@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureUserIsNotBlocked;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,6 +15,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+
+        // El bloqueo de usuarios debe evaluarse antes del Authenticate de Filament.
+        $middleware->prependToPriorityList(
+            AuthenticatesRequests::class,
+            EnsureUserIsNotBlocked::class,
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
