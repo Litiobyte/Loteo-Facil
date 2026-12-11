@@ -164,6 +164,55 @@ class ExpenseDistributionReversalTest extends TestCase
         return [[true], [false]];
     }
 
+    public function test_force_reversal_removes_historical_charges_and_their_identities(): void
+    {
+        $expense = Expense::factory()->distributed()->create([
+            'notes' => '{"evidence_status":"documented"}', 'historical_distribution_blocked' => true,
+        ]);
+        $charges = PartnerCharge::factory()->count(2)->for($expense)->create();
+        $expenseIdentity = HistoricalExternalIdentity::query()->create([
+            'community_scope' => 'default', 'source' => 'test', 'movement_type' => 'expense',
+            'external_id' => 'original', 'identifiable_type' => $expense->getMorphClass(), 'identifiable_id' => $expense->id,
+        ]);
+        $chargeIdentities = $charges->map(fn (PartnerCharge $charge) => HistoricalExternalIdentity::query()->create([
+            'community_scope' => 'default', 'source' => 'test', 'movement_type' => 'expense_charge',
+            'external_id' => 'charge-'.$charge->id, 'identifiable_type' => $charge->getMorphClass(), 'identifiable_id' => $charge->id,
+        ]));
+
+        app(ExpenseDistributionReversalService::class)->reverseDistribution($expense, 7, true);
+
+        $fresh = $expense->fresh();
+        $this->assertSame(ExpenseStatus::Registered, $fresh->status);
+        $this->assertNull($fresh->distributed_at);
+        $this->assertSame(0, $fresh->charges()->count());
+        $this->assertModelExists($expenseIdentity);
+        $chargeIdentities->each(fn ($identity) => $this->assertModelMissing($identity));
+        $this->assertStringContainsString('Corrección histórica auditada', $fresh->notes);
+        $this->assertStringContainsString('cobros retirados: '.$charges->pluck('id')->implode(', '), $fresh->notes);
+        $this->assertStringContainsString('identidades históricas retiradas: '.$chargeIdentities->pluck('id')->implode(', '), $fresh->notes);
+        $this->assertStringContainsString('{"evidence_status":"documented"}', $fresh->notes);
+    }
+
+    public function test_force_reversal_still_rejects_paid_charges_and_keeps_data_intact(): void
+    {
+        $expense = Expense::factory()->distributed()->create();
+        $charge = PartnerCharge::factory()->for($expense)->create(['paid_amount' => 1]);
+        $identity = HistoricalExternalIdentity::query()->create([
+            'community_scope' => 'default', 'source' => 'test', 'movement_type' => 'expense_charge',
+            'external_id' => 'original', 'identifiable_type' => $charge->getMorphClass(), 'identifiable_id' => $charge->id,
+        ]);
+        $before = $expense->fresh()->getAttributes();
+
+        try {
+            app(ExpenseDistributionReversalService::class)->reverseDistribution($expense, 7, true);
+            $this->fail('Se permitió una reversión forzada insegura.');
+        } catch (DomainException) {
+            $this->assertSame($before, $expense->fresh()->getAttributes());
+            $this->assertModelExists($charge);
+            $this->assertModelExists($identity);
+        }
+    }
+
     public function test_deletion_failure_rolls_back_all_changes(): void
     {
         $expense = Expense::factory()->distributed()->create();

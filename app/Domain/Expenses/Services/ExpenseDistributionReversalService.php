@@ -8,6 +8,7 @@ use App\Domain\Charges\Enums\ChargeStatus;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Models\Expense;
 use App\Models\HistoricalExternalIdentity;
+use App\Models\PartnerCharge;
 use DomainException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -19,18 +20,25 @@ class ExpenseDistributionReversalService
         private readonly MonthlyClosingService $closingService,
     ) {}
 
-    public function reverseDistribution(Expense $expense, ?int $userId = null): void
+    /**
+     * @param  bool  $forceHistorical  Solo super administrador: revierte como corrección histórica
+     *                                 auditada cobros vinculados a una importación. Las demás
+     *                                 protecciones financieras y de períodos siguen aplicando.
+     */
+    public function reverseDistribution(Expense $expense, ?int $userId = null, bool $forceHistorical = false): void
     {
-        DB::transaction(function () use ($expense, $userId): void {
+        DB::transaction(function () use ($expense, $userId, $forceHistorical): void {
             $lockedExpense = Expense::query()->lockForUpdate()->findOrFail($expense->getKey());
 
             if ($lockedExpense->status !== ExpenseStatus::Distributed) {
                 throw new DomainException('Solo se puede revertir un gasto distribuido.');
             }
 
-            $this->assertNotHistorical($lockedExpense);
-            if ($lockedExpense->historical_distribution_blocked) {
-                throw new DomainException('Las distribuciones históricas no se revierten destructivamente.');
+            if (! $forceHistorical) {
+                $this->assertNotHistorical($lockedExpense);
+                if ($lockedExpense->historical_distribution_blocked) {
+                    throw new DomainException('Las distribuciones históricas no se revierten destructivamente.');
+                }
             }
 
             if ((float) $lockedExpense->funded_amount > 0 || $lockedExpense->fundingCollections()->exists()) {
@@ -49,7 +57,9 @@ class ExpenseDistributionReversalService
             }
 
             foreach ($charges as $charge) {
-                $this->assertNotHistorical($charge);
+                if (! $forceHistorical) {
+                    $this->assertNotHistorical($charge);
+                }
                 if ($charge->charge_type !== 'distribution' || $charge->status !== ChargeStatus::Pending
                     || (float) $charge->paid_amount > 0 || $charge->allocations()->exists()) {
                     throw new DomainException('Solo se pueden retirar cobros pendientes sin pagos ni asignaciones.');
@@ -63,12 +73,30 @@ class ExpenseDistributionReversalService
                 $this->periodGuard->lockAndValidate($this->closingService->chargeImputationDate($charge));
             }
 
+            $historicalChargeIdentities = collect();
+            if ($forceHistorical) {
+                $historicalChargeIdentities = HistoricalExternalIdentity::query()
+                    ->where('identifiable_type', (new PartnerCharge)->getMorphClass())
+                    ->whereIn('identifiable_id', $charges->pluck('id'))
+                    ->orderBy('id')
+                    ->get();
+            }
+
             foreach ($charges as $charge) {
                 $charge->delete();
             }
 
-            $audit = 'Distribución revertida el '.now()->toDateTimeString()
-                .' por usuario '.($userId ?? 'sistema').'; cobros retirados: '.$charges->pluck('id')->implode(', ').'.';
+            if ($forceHistorical) {
+                $historicalChargeIdentities->each->delete();
+            }
+
+            $audit = ($forceHistorical ? 'Corrección histórica auditada' : 'Distribución revertida').' el '.now()->toDateTimeString()
+                .' por usuario '.($userId ?? 'sistema')
+                .($forceHistorical ? ' (super administrador; movimientos importados)' : '')
+                .'; cobros retirados: '.$charges->pluck('id')->implode(', ')
+                .($forceHistorical && $historicalChargeIdentities->isNotEmpty()
+                    ? '; identidades históricas retiradas: '.$historicalChargeIdentities->pluck('id')->implode(', ')
+                    : '').'.';
 
             // La transición inversa solo se permite aquí, después de validar y retirar todos los cobros.
             Expense::query()->whereKey($lockedExpense->id)->update([
