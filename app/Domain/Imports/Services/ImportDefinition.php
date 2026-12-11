@@ -205,12 +205,12 @@ class ImportDefinition
     {
         $merged = array_replace($target?->getAttributes() ?? [], $data);
         $rules = $type === 'owners' ? [
-            'rut' => ['required', 'string', new ValidChileanRut],
+            'rut' => ['required', 'string', new ValidChileanRut, Rule::unique('propietarios', 'rut')->ignore($target)],
             'nombre' => ['required', 'string', 'max:255'],
             'apellido' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('propietarios', 'email')->ignore($target)],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
-            'telefono' => ['nullable', 'string', 'max:255'], 'direccion' => ['nullable', 'string', 'max:255'],
+            'telefono' => ['nullable', 'string', 'regex:'.Propietario::PHONE_PATTERN], 'direccion' => ['nullable', 'string', 'max:255'],
             'nacionalidad' => ['nullable', 'string', 'max:120'], 'profesion' => ['nullable', 'string', 'max:120'],
             'estado_civil' => ['nullable', Rule::in(['Soltero', 'Casado', 'Divorciado', 'Viudo', 'Union civil'])],
         ] : [

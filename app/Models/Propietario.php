@@ -15,9 +15,22 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Validator;
 
 class Propietario extends Model
 {
+    public const PHONE_PATTERN = '/\A\+?[0-9]{1,15}\z/';
+
+    protected static function booted(): void
+    {
+        static::saving(function (Propietario $owner): void {
+            Validator::make(
+                ['telefono' => $owner->telefono],
+                ['telefono' => [$owner->telefono === null ? 'nullable' : 'required', 'string', 'regex:'.self::PHONE_PATTERN]],
+            )->validate();
+        });
+    }
+
     /** @use HasFactory<PropietarioFactory> */
     use HasFactory;
 

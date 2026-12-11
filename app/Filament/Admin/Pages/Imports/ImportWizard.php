@@ -54,6 +54,8 @@ abstract class ImportWizard extends Page
 
     public bool $confirmed = false;
 
+    public bool $skipWelcomeEmail = false;
+
     public string $statusFilter = '';
 
     public string $search = '';
@@ -81,6 +83,7 @@ abstract class ImportWizard extends Page
         $this->mapping = $import->mapping ?? $this->autoMap($import->headers);
         $this->duplicateMode = $import->duplicate_mode;
         $this->etapaId = $import->etapa_id;
+        $this->skipWelcomeEmail = $import->skip_welcome_email;
         $this->step = match ($import->status) {
             'uploaded' => 2, 'preview' => 3, default => 4,
         };
@@ -328,7 +331,7 @@ abstract class ImportWizard extends Page
     {
         abort_unless($this->step === 4, 403);
         $this->validate(['confirmed' => ['accepted']], ['confirmed.accepted' => 'Debe confirmar explícitamente la ejecución.']);
-        $import = app(AdministrativeImportService::class)->execute($this->getImport(), auth()->user(), $this->confirmed);
+        $import = app(AdministrativeImportService::class)->execute($this->getImport(), auth()->user(), $this->confirmed, $this->skipWelcomeEmail);
         Notification::make()
             ->title($import->error_count ? 'Importación completada con errores' : 'Importación completada')
             ->body("Creados: {$import->created_count} · Actualizados: {$import->updated_count} · Omitidos: {$import->skipped_count} · Errores: {$import->error_count}")

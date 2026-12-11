@@ -523,6 +523,13 @@
                         <form wire:submit="execute" class="lf-import-preview-confirmation">
                             <div class="lf-import-preview-field">
                                 <p>{{ $type === 'financial' ? 'Se confirma el lote completo de forma atómica. Si una fila falla, no se registra ningún movimiento nuevo. No hay reversión destructiva.' : 'Solo se ejecutarán filas válidas; las rechazadas permanecerán en el reporte. No hay eliminación ni reversión masiva.' }}</p>
+                                @if ($type === 'owners')
+                                    <div>
+                                        <x-filament::input.checkbox id="import-skip-welcome" wire:model="skipWelcomeEmail" />
+                                        <label for="import-skip-welcome">Omitir correos de bienvenida y enlaces para establecer contraseña en toda esta importación.</label>
+                                        <p>Las cuentas se crean igualmente y deben cambiar la contraseña inicial al ingresar.</p>
+                                    </div>
+                                @endif
                                 <div class="lf-import-execution-confirmed">
                                     <x-filament::input.checkbox id="import-confirmed" wire:model="confirmed" />
                                     <label for="import-confirmed" class="text-sm font-medium leading-6 text-gray-950 dark:text-white">Confirmo las creaciones y actualizaciones de esta previsualización.</label>
