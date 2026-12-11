@@ -195,7 +195,7 @@ class MisCobrosResourceTest extends TestCase
     {
         $this->assertSame('Partes iguales', MisCobrosResource::calculationTypeLabel(ExpenseDistributionType::EqualByPartner));
         $this->assertSame('Proporcional por hectáreas', MisCobrosResource::calculationTypeLabel(ExpenseDistributionType::ProportionalByHectares));
-        $this->assertSame('Manual', MisCobrosResource::calculationTypeLabel(ExpenseDistributionType::Manual));
+        $this->assertSame('Personalizada', MisCobrosResource::calculationTypeLabel(ExpenseDistributionType::Manual));
     }
 
     public function test_overdue_filter_condition_matches_overdue_unpaid_charges(): void

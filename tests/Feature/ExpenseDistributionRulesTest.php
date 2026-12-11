@@ -66,7 +66,7 @@ class ExpenseDistributionRulesTest extends TestCase
             $this->service->generateChargesFromExpense($expense);
             $this->fail('Debe rechazar una distribución manual cuya suma no coincide con el gasto.');
         } catch (DomainException $exception) {
-            $this->assertSame('La suma de la distribución manual debe coincidir exactamente con el monto del gasto.', $exception->getMessage());
+            $this->assertSame('La suma de la distribución personalizada debe coincidir exactamente con el monto del gasto.', $exception->getMessage());
         }
 
         $this->assertSame(0, PartnerCharge::query()->count());
@@ -88,7 +88,7 @@ class ExpenseDistributionRulesTest extends TestCase
         ]);
 
         $this->expectException(DomainException::class);
-        $this->expectExceptionMessage('La distribución manual solo permite socios activos.');
+        $this->expectExceptionMessage('La distribución personalizada solo permite socios activos.');
 
         $this->service->generateChargesFromExpense($expense);
     }
@@ -106,7 +106,7 @@ class ExpenseDistributionRulesTest extends TestCase
         ]);
 
         $this->expectException(DomainException::class);
-        $this->expectExceptionMessage('No se puede repetir un socio en la distribución manual.');
+        $this->expectExceptionMessage('No se puede repetir un socio en la distribución personalizada.');
 
         $this->service->generateChargesFromExpense($expense);
     }
