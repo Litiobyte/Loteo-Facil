@@ -1028,12 +1028,19 @@ class ExpenseResource extends Resource
             ->visible(fn (Expense $record): bool => static::canAccess() && $record->status === ExpenseStatus::Distributed)
             ->requiresConfirmation()
             ->modalHeading('Revertir distribución del gasto')
-            ->modalDescription('Se eliminarán todos los cobros de este gasto y volverá a Registrado para corregirlo o eliminarlo. No se permite si tiene pagos, egresos de caja, consolidaciones o pertenece a un período cerrado.')
+            ->modalDescription(function (Expense $record): string {
+                $base = 'Se eliminarán todos los cobros de este gasto y volverá a Registrado para corregirlo o eliminarlo. No se permite si tiene pagos, egresos de caja, consolidaciones o pertenece a un período cerrado.';
+
+                return auth()->user()?->hasRole('super_admin')
+                    ? $base.' Como super administrador, los cobros importados se retiran como corrección histórica auditada y queda registro en las notas del gasto.'
+                    : $base;
+            })
             ->modalSubmitActionLabel('Revocar distribución')
             ->action(function (Expense $record): void {
                 abort_unless(static::canAccess(), 403);
+                $forceHistorical = auth()->user()?->hasRole('super_admin') ?? false;
                 try {
-                    app(ExpenseDistributionReversalService::class)->reverseDistribution($record, auth()->id());
+                    app(ExpenseDistributionReversalService::class)->reverseDistribution($record, auth()->id(), $forceHistorical);
                     Notification::make()->title('Distribución revertida')->body('El gasto está registrado y puede corregirse o eliminarse.')->success()->send();
                 } catch (\DomainException $exception) {
                     Notification::make()->title('No se pudo revertir la distribución')->body($exception->getMessage())->danger()->send();

@@ -15,13 +15,16 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Exceptions\Halt;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -185,7 +188,20 @@ class UserResource extends Resource
                             $record->forceFill(['secondary_propietario_id' => $secondaryOwnerId ?: null])->save();
                         });
                     }),
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->using(function (User $record): bool {
+                        try {
+                            return (bool) $record->delete();
+                        } catch (QueryException $exception) {
+                            Notification::make()
+                                ->danger()
+                                ->title('No se puede eliminar el usuario')
+                                ->body('Tiene registros que lo referencian. Revise documentos, comunicaciones o importaciones asociadas antes de reintentar.')
+                                ->send();
+
+                            throw new Halt;
+                        }
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

@@ -108,6 +108,30 @@ class FilamentExpenseResourcesTest extends TestCase
         $this->assertSame(ExpenseStatus::Distributed, $charge->expense->fresh()->status);
     }
 
+    public function test_super_admin_can_reverse_a_historical_distribution(): void
+    {
+        Role::findOrCreate('super_admin', 'web');
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole('super_admin');
+        $this->actingAs($superAdmin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $charge = PartnerCharge::factory()->create();
+        $identity = HistoricalExternalIdentity::query()->create([
+            'community_scope' => 'default', 'source' => 'test', 'movement_type' => 'expense_charge',
+            'external_id' => 'historical', 'identifiable_type' => $charge->getMorphClass(), 'identifiable_id' => $charge->id,
+        ]);
+        $expense = $charge->expense;
+
+        Livewire::test(ListExpenses::class)
+            ->callTableAction('reverse_distribution', $expense)
+            ->assertNotified('Distribución revertida');
+
+        $this->assertModelMissing($charge);
+        $this->assertModelMissing($identity);
+        $this->assertSame(ExpenseStatus::Registered, $expense->fresh()->status);
+        $this->assertStringContainsString('Corrección histórica auditada', $expense->fresh()->notes);
+    }
+
     public function test_recurring_form_creates_series_and_future_actions_delegate(): void
     {
         Role::findOrCreate('admin', 'web');
