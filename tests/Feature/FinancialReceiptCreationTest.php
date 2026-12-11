@@ -10,6 +10,7 @@ use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ViewExpense;
 use App\Filament\Admin\Resources\ExpenseResource\RelationManagers\FundingCollectionsRelationManager;
 use App\Filament\Forms\FinancialReceipt;
+use App\Filament\Owner\Resources\Collections\Pages\CreateCollection as CreateOwnerCollection;
 use App\Models\Collection;
 use App\Models\Document;
 use App\Models\DocumentType;
@@ -259,6 +260,35 @@ class FinancialReceiptCreationTest extends TestCase
                 'filename' => $invalidFilename, 'user' => $admin->id,
             ]))->assertNotFound();
         }
+    }
+
+    public function test_owner_uploader_can_preview_their_own_receipt_but_not_another_users(): void
+    {
+        Role::findOrCreate('propietario', 'web');
+        $owner = User::factory()->create()->assignRole('propietario');
+        Propietario::factory()->create(['user_id' => $owner->id]);
+        $other = User::factory()->create()->assignRole('propietario');
+
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        $this->actingAs($owner);
+
+        $component = Livewire::test(CreateOwnerCollection::class)
+            ->fillForm(['receipt' => UploadedFile::fake()->createWithContent(
+                'comprobante.png',
+                base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII='),
+            )]);
+        $file = FinancialReceipt::previewFile($component->get('data.receipt'));
+        $this->assertNotNull($file);
+
+        $url = URL::temporarySignedRoute('financial-receipts.preview', now()->addMinutes(15), [
+            'filename' => $file->getFilename(), 'user' => $owner->id,
+        ]);
+
+        $this->actingAs($owner)->get($url)->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+        $this->actingAs($other)->get($url)->assertForbidden();
     }
 
     public function test_image_receipt_shows_preview_before_creating_record(): void

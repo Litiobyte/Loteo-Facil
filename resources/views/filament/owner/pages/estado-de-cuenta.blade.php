@@ -14,7 +14,18 @@
                     <div><h1>Mi estado de cuenta</h1><p class="os-muted">{{ CommunitySetting::displayName() }} · Consulta tus cobros, pagos y saldos</p></div>
                 </div>
             </div>
-            <button type="button" class="os-button os-print" x-on:click="window.print()">Imprimir / PDF</button>
+            <button
+                type="button"
+                class="os-button os-print"
+                x-on:click="
+                    const root = document.documentElement;
+                    const wasDark = root.classList.contains('dark');
+                    const restore = () => { if (wasDark) root.classList.add('dark'); };
+                    root.classList.remove('dark');
+                    window.addEventListener('afterprint', restore, { once: true });
+                    setTimeout(() => { window.print(); restore(); }, 50);
+                "
+            >Imprimir / PDF</button>
         </header>
 
         <section class="os-panel os-filterbar" aria-label="Filtros de período">
@@ -75,7 +86,7 @@
                                 </tbody>
                             </table>
                         </div>
-                        <div class="os-footer">Mostrando {{ $timeline->count() }} de {{ $movementCount }} movimientos · Hasta 20 movimientos recientes del período.</div>
+                        <div class="os-footer">Mostrando {{ $timeline->count() }} de {{ $movementCount }} movimientos · Hasta 10 movimientos recientes del período.</div>
                     </section>
                     <section class="os-panel">
                         <div class="os-section-head"><div><h2>Comparación mes a mes</h2><p>Últimos tres meses · Independiente del filtro de movimientos. La diferencia monetaria no incluye ajustes ni representa el saldo actual.</p></div></div>

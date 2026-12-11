@@ -5,6 +5,7 @@ namespace Tests\Feature\Owner;
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Filament\Owner\Resources\Collections\MyCollectionsResource;
+use App\Filament\Owner\Resources\Collections\Pages\CreateCollection;
 use App\Filament\Owner\Resources\Collections\Pages\ListMyCollections;
 use App\Models\Collection;
 use App\Models\CollectionAllocation;
@@ -12,6 +13,7 @@ use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Support\Enums\Width;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
@@ -28,6 +30,18 @@ class MyCollectionsResourceTest extends TestCase
 
         Role::findOrCreate('propietario', 'web');
         Filament::setCurrentPanel(Filament::getPanel('owner'));
+    }
+
+    public function test_create_payment_page_uses_full_width_and_optional_receipt(): void
+    {
+        [$user] = $this->createOwner();
+        $this->actingAs($user);
+
+        $page = Livewire::test(CreateCollection::class);
+
+        $this->assertSame(Width::Full, $page->instance()->getMaxContentWidth());
+        $page->assertSee('Comprobante (opcional)');
+        $page->assertSee('--col-span-default: 1 / -1;', false);
     }
 
     public function test_redesigned_payments_show_real_owner_totals_and_filtered_history(): void

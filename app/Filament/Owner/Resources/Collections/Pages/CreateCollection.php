@@ -9,6 +9,7 @@ use App\Filament\Forms\FinancialReceipt;
 use App\Filament\Owner\Resources\Collections\MyCollectionsResource;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
+use Filament\Support\Enums\Width;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -17,6 +18,11 @@ class CreateCollection extends CreateRecord
     protected static string $resource = MyCollectionsResource::class;
 
     private array $receipt = [];
+
+    public function getMaxContentWidth(): Width|string|null
+    {
+        return Width::Full;
+    }
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
@@ -33,12 +39,6 @@ class CreateCollection extends CreateRecord
         }
 
         $this->receipt = FinancialReceipt::take($data);
-
-        if (blank($this->receipt['receipt'] ?? null)) {
-            throw ValidationException::withMessages([
-                'data.receipt' => 'El comprobante es obligatorio para enviar el pago.',
-            ]);
-        }
 
         $data['propietario_id'] = $ownerId;
         $data['status'] = CollectionStatus::PendingApplication;
