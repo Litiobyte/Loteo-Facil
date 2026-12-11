@@ -71,8 +71,13 @@ class ExpenseRegistrationPresentationTest extends TestCase
             ->assertSee('Proporcional por acciones')
             ->assertSee('Proporcional por superficie equivalente')
             ->assertDontSee('Proporcional por hectáreas')
-            ->assertSee('Asigna un monto exacto a cada socio activo.')
+            ->assertSee('Personalizada')
+            ->assertSee('Permite incluir o excluir socios y definir el reparto por partes iguales, acciones, superficie equivalente, hectáreas o montos manuales.')
             ->assertDontSee('La distribución manual aún no está implementada.')
+            ->set('data.distribution_type', 'manual')
+            ->assertSee('Distribución seleccionada: Personalizada')
+            ->assertSee('Configurar distribución')
+            ->assertSee('Distribución personalizada pendiente: configura los socios y el reparto.')
             ->set('data.distribution_type', 'proportional_by_shares')
             ->assertSee('Distribución seleccionada: Proporcional por acciones');
     }

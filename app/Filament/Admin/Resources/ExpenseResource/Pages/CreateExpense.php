@@ -27,6 +27,10 @@ class CreateExpense extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        if (! ExpenseResource::isManualDistribution($data['distribution_type'] ?? null)) {
+            $data['manual_distribution'] = null;
+        }
+
         ExpenseResource::assertManualDistributionTotal($data);
 
         return $data;

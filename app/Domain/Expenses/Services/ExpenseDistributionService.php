@@ -89,20 +89,20 @@ class ExpenseDistributionService
             $rawAmount = $row['amount'] ?? null;
 
             if ($rawAmount === null || $rawAmount === '') {
-                throw new DomainException('Cada socio de la distribución manual debe tener un monto.');
+                throw new DomainException('Cada socio de la distribución personalizada debe tener un monto.');
             }
 
             try {
                 $amount = BigDecimal::of((string) $rawAmount)->toScale(2, RoundingMode::Unnecessary);
             } catch (\Throwable) {
-                throw new DomainException('Uno de los montos de la distribución manual no es válido.');
+                throw new DomainException('Uno de los montos de la distribución personalizada no es válido.');
             }
 
             $total = $total->plus($amount);
         }
 
         if ($total->compareTo($expected) !== 0) {
-            throw new DomainException('La suma de la distribución manual debe coincidir exactamente con el monto del gasto.');
+            throw new DomainException('La suma de la distribución personalizada debe coincidir exactamente con el monto del gasto.');
         }
     }
 
@@ -114,7 +114,7 @@ class ExpenseDistributionService
         $rows = $expense->manual_distribution;
 
         if (! is_array($rows) || $rows === []) {
-            throw new DomainException('Debe seleccionar al menos un socio para la distribución manual.');
+            throw new DomainException('Debe seleccionar al menos un socio para la distribución personalizada.');
         }
 
         $expected = BigDecimal::of((string) $expense->amount);
@@ -126,27 +126,27 @@ class ExpenseDistributionService
             $ownerId = (int) ($row['propietario_id'] ?? 0);
 
             if ($ownerId <= 0) {
-                throw new DomainException('Cada línea de la distribución manual debe tener un socio válido.');
+                throw new DomainException('Cada línea de la distribución personalizada debe tener un socio válido.');
             }
 
             if (isset($seenOwners[$ownerId])) {
-                throw new DomainException('No se puede repetir un socio en la distribución manual.');
+                throw new DomainException('No se puede repetir un socio en la distribución personalizada.');
             }
 
             $rawAmount = $row['amount'] ?? null;
 
             if ($rawAmount === null || $rawAmount === '') {
-                throw new DomainException('Cada socio de la distribución manual debe tener un monto.');
+                throw new DomainException('Cada socio de la distribución personalizada debe tener un monto.');
             }
 
             try {
                 $amount = BigDecimal::of((string) $rawAmount)->toScale(2, RoundingMode::Unnecessary);
             } catch (\Throwable) {
-                throw new DomainException('Uno de los montos de la distribución manual no es válido.');
+                throw new DomainException('Uno de los montos de la distribución personalizada no es válido.');
             }
 
             if (! $amount->isPositive()) {
-                throw new DomainException('Los montos de la distribución manual deben ser mayores a cero.');
+                throw new DomainException('Los montos de la distribución personalizada deben ser mayores a cero.');
             }
 
             $seenOwners[$ownerId] = true;
@@ -164,7 +164,7 @@ class ExpenseDistributionService
         $inactiveOwnerIds = array_diff($ownerIds, $activeOwnerIds);
 
         if ($inactiveOwnerIds !== []) {
-            throw new DomainException('La distribución manual solo permite socios activos.');
+            throw new DomainException('La distribución personalizada solo permite socios activos.');
         }
 
         $this->assertManualDistributionTotal((string) $expense->amount, $rows);
@@ -183,7 +183,7 @@ class ExpenseDistributionService
                 'partner_hectares_at_moment' => null,
                 'total_hectares_at_moment' => null,
                 'percentage_applied' => (string) $percentage,
-                'calculation_notes' => 'Distribución manual definida por administración.',
+                'calculation_notes' => 'Distribución personalizada definida por administración.',
                 'distribution_snapshot' => [
                     'mode' => $settings->mode,
                     'type' => ExpenseDistributionType::Manual->value,

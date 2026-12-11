@@ -65,6 +65,10 @@ class EditExpense extends EditRecord
     protected function mutateFormDataBeforeSave(array $data): array
     {
         if ($this->getRecord()->status === ExpenseStatus::Registered) {
+            if (! ExpenseResource::isManualDistribution($data['distribution_type'] ?? null)) {
+                $data['manual_distribution'] = null;
+            }
+
             ExpenseResource::assertManualDistributionTotal($data);
         }
 

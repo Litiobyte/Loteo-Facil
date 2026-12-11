@@ -17,7 +17,7 @@ enum ExpenseDistributionType: string
         return match ($this) {
             self::EqualByPartner => 'Partes iguales',
             self::ProportionalByHectares => 'Proporcional por hectáreas',
-            self::Manual => 'Manual',
+            self::Manual => 'Personalizada',
             self::ProportionalByShares => 'Proporcional por acciones',
             self::ProportionalByEquivalentArea => 'Proporcional por superficie equivalente',
         };
