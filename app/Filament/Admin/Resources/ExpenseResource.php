@@ -209,11 +209,6 @@ class ExpenseResource extends Resource
                                                 'editable' => in_array($operation, ['create', 'edit'], true)
                                                     && ($operation === 'create' || $record?->status === ExpenseStatus::Registered),
                                             ]),
-                                        Placeholder::make('manual_distribution_balance')
-                                            ->hiddenLabel()
-                                            ->content(fn (Get $get): string => static::manualDistributionBalanceText($get))
-                                            ->badge()
-                                            ->color(fn (Get $get): string => static::manualDistributionBalanceColor($get)),
                                     ]), Section::make('Información adicional')
                                     ->description('Opcional. Información para la administración.')
                                     ->contained(false)

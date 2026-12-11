@@ -218,6 +218,18 @@
             return this.confirmedCount > 0 && this.confirmedTotal === this.amountRaw && this.diffFromConfirmed === 0;
         },
         get diffFromConfirmed() { return this.amountRaw - this.confirmedTotal; },
+        get balanceText() {
+            const assigned = this.money(this.confirmedTotal);
+            const expected = this.money(this.amountRaw);
+            if (this.confirmedCount === 0) return 'Distribución personalizada pendiente: configura los socios y el reparto.';
+            if (this.diffFromConfirmed === 0) return 'Suma asignada: ' + assigned + ' · Coincide con el gasto (' + expected + ').';
+            if (this.diffFromConfirmed > 0) return 'Suma asignada: ' + assigned + ' · Faltan ' + this.money(this.diffFromConfirmed) + ' para igualar ' + expected + '.';
+            return 'Suma asignada: ' + assigned + ' · Excede ' + expected + ' en ' + this.money(Math.abs(this.diffFromConfirmed)) + '.';
+        },
+        get balanceClass() {
+            if (this.confirmedCount === 0) return 'ced-warn';
+            return this.diffFromConfirmed === 0 ? 'ced-ok' : 'ced-warn';
+        },
         methodLabel(key) { return this.methods[key] || key; },
         summaryMethod() {
             if (!this.confirmedCount) return '—';
@@ -236,42 +248,50 @@
     x-init="init()"
     class="ced"
 >
-    <div class="ced-summary">
-        <div class="ced-summary-main">
-            <div class="ced-summary-grid">
-                <div><span class="ced-k">Socios incluidos</span><strong x-text="confirmedCount ? (confirmedCount + ' de ' + members.length) : 'Sin configurar'"></strong></div>
-                <div><span class="ced-k">Total asignado</span><strong x-text="confirmedCount ? money(confirmedTotal) : '—'"></strong></div>
-                <div>
-                    <span class="ced-k">Estado</span>
-                    <strong :class="confirmedCount === 0 ? 'ced-warn' : (diffFromConfirmed === 0 ? 'ced-ok' : 'ced-warn')"
-                        x-text="confirmedCount === 0 ? 'Pendiente de configurar' : (diffFromConfirmed === 0 ? 'Configurada' : 'Monto modificado: revisar')"></strong>
-                </div>
+    <div class="ced-card">
+        <div class="ced-stats">
+            <div class="ced-stat">
+                <span class="ced-k">Socios incluidos</span>
+                <strong class="ced-v" x-text="confirmedCount ? (confirmedCount + ' de ' + members.length) : 'Sin configurar'"></strong>
             </div>
-            <p class="ced-hint">Usa el configurador para seleccionar socios y definir el criterio de reparto. Se guardará el reparto exacto por socio.</p>
+            <div class="ced-stat">
+                <span class="ced-k">Total asignado</span>
+                <strong class="ced-v" x-text="confirmedCount ? money(confirmedTotal) : '—'"></strong>
+            </div>
+            <div class="ced-stat">
+                <span class="ced-k">Estado</span>
+                <strong class="ced-v" :class="confirmedCount === 0 ? 'ced-warn' : (diffFromConfirmed === 0 ? 'ced-ok' : 'ced-warn')"
+                    x-text="confirmedCount === 0 ? 'Pendiente de configurar' : (diffFromConfirmed === 0 ? 'Configurada' : 'Monto modificado: revisar')"></strong>
+            </div>
         </div>
-        <div class="ced-actions">
-            <button type="button" class="ced-btn ced-btn-primary" x-on:click="openModal()" x-show="editable">
+
+        <p class="ced-hint">Usa el configurador para seleccionar socios y definir el criterio de reparto. Se guardará el reparto exacto por socio.</p>
+        <div class="ced-balance" :class="balanceClass" role="status" aria-live="polite">
+            <span class="ced-balance-label">Balance de distribución</span>
+            <p class="ced-balance-text" x-text="balanceText"></p>
+        </div>
+
+        <div class="ced-actions" x-show="editable">
+            <button type="button" class="ced-btn ced-btn-primary" x-on:click="openModal()">
                 <span x-text="confirmedCount ? 'Editar distribución' : 'Configurar distribución'"></span>
             </button>
-            <button type="button" class="ced-btn ced-btn-secondary" x-on:click="clearDistribution()" x-show="editable && confirmedCount">Limpiar</button>
+            <button type="button" class="ced-btn ced-btn-secondary" x-on:click="clearDistribution()" x-show="confirmedCount">Limpiar</button>
         </div>
     </div>
 
     <template x-if="confirmedCount">
         <details class="ced-details">
-            <summary>Ver reparto por socio (<span x-text="confirmedCount"></span>)</summary>
-            <div class="ced-table-wrap">
-                <table class="ced-table">
-                    <thead><tr><th>Socio</th><th>Monto</th></tr></thead>
-                    <tbody>
-                        <template x-for="row in confirmed" :key="row.propietario_id">
-                            <tr>
-                                <td x-text="(members.find(m => Number(m.id) === Number(row.propietario_id)) || {}).name || ('Socio #' + row.propietario_id)"></td>
-                                <td class="ced-num" x-text="money(parseMoneyInput(row.amount))"></td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
+            <summary>
+                <span>Ver reparto por socio</span>
+                <span class="ced-muted" x-text="'(' + confirmedCount + ')'"></span>
+            </summary>
+            <div class="ced-list">
+                <template x-for="row in confirmed" :key="row.propietario_id">
+                    <div class="ced-list-row">
+                        <span class="ced-list-name" x-text="(members.find(m => Number(m.id) === Number(row.propietario_id)) || {}).name || ('Socio #' + row.propietario_id)"></span>
+                        <strong class="ced-list-amount" x-text="money(parseMoneyInput(row.amount))"></strong>
+                    </div>
+                </template>
             </div>
         </details>
     </template>
@@ -386,7 +406,7 @@
     </dialog>
 
     <style>
-        .ced{
+        .ced{display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden;
             --ced-surface: var(--lf-surface, #fff);
             --ced-surface-subtle: var(--lf-surface-subtle, #f7f7f8);
             --ced-border: var(--lf-border, #e4e4e7);
@@ -399,34 +419,48 @@
             --ced-ok: #15803d;
             color: var(--ced-text);
         }
-        .ced-summary{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;padding:12px;border:1px solid var(--ced-border);border-radius:10px;background:var(--ced-surface-subtle);color:var(--ced-text)}
-        .ced-summary-main{flex:1;min-width:220px}
-        .ced-summary-grid{display:flex;gap:16px;flex-wrap:wrap}
-        .ced-k{display:block;font-size:11px;color:var(--ced-muted);margin-bottom:2px}
-        .ced-hint{font-size:12px;color:var(--ced-muted);margin-top:8px;line-height:1.45}
+        .ced > *{min-width:0;max-width:100%}
+        .ced-card{display:grid;gap:12px;padding:14px;border:1px solid var(--ced-border);border-radius:10px;background:var(--ced-surface-subtle);min-width:0;max-width:100%;box-sizing:border-box}
+        .ced-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;min-width:0}
+        .ced-stat{min-width:0}
+        .ced-k{display:block;font-size:11px;color:var(--ced-muted);margin-bottom:4px;line-height:1.35}
+        .ced-v{display:block;font-size:13px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word}
+        .ced-hint,.ced-balance,.ced-muted,.ced-details summary,.ced-list-name,.ced-list-amount{overflow-wrap:anywhere;word-break:break-word}
+        .ced-hint{font-size:12px;color:var(--ced-muted);line-height:1.5;margin:0}
+        .ced-balance{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--ced-border);border-radius:8px;background:var(--ced-surface);min-width:0;max-width:100%}
+        .ced-balance-label{flex:0 0 auto;display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;border:1px solid var(--ced-border);background:var(--ced-surface-subtle);font-size:10px;font-weight:700;line-height:1;letter-spacing:.04em;text-transform:uppercase;color:var(--ced-muted);white-space:nowrap}
+        .ced-balance-text{margin:0;font-size:12px;line-height:1.5;min-width:0;flex:1 1 auto}
+        .ced-balance.ced-ok{border-color:color-mix(in srgb, var(--ced-ok) 28%, var(--ced-border));background:color-mix(in srgb, var(--ced-ok) 7%, var(--ced-surface))}
+        .ced-balance.ced-ok .ced-balance-label{color:var(--ced-ok);border-color:color-mix(in srgb, var(--ced-ok) 30%, var(--ced-border));background:color-mix(in srgb, var(--ced-ok) 10%, var(--ced-surface))}
+        .ced-balance.ced-warn{border-color:color-mix(in srgb, var(--ced-warn) 28%, var(--ced-border));background:color-mix(in srgb, var(--ced-warn) 7%, var(--ced-surface))}
+        .ced-balance.ced-warn .ced-balance-label{color:var(--ced-warn);border-color:color-mix(in srgb, var(--ced-warn) 30%, var(--ced-border));background:color-mix(in srgb, var(--ced-warn) 10%, var(--ced-surface))}
         .ced-muted{font-size:12px;color:var(--ced-muted)}
         .ced-ok{color:var(--ced-ok)}
         .ced-warn{color:var(--ced-warn)}
         .ced-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-        .ced-btn{appearance:none;border:1px solid var(--ced-border);background:var(--ced-surface);color:var(--ced-text);font:inherit;font-size:13px;font-weight:600;line-height:1;padding:9px 14px;border-radius:8px;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+        .ced-btn{appearance:none;border:1px solid var(--ced-border);background:var(--ced-surface);color:var(--ced-text);font:inherit;font-size:13px;font-weight:600;line-height:1;padding:9px 14px;border-radius:8px;cursor:pointer;transition:background .15s,border-color .15s,color .15s;max-width:100%}
         .ced-btn:hover{background:var(--ced-surface-subtle)}
         .ced-btn:focus-visible{outline:2px solid color-mix(in srgb, var(--ced-primary) 45%, transparent);outline-offset:2px}
         .ced-btn:disabled{opacity:.55;cursor:not-allowed}
         .ced-btn-primary{background:var(--ced-primary);border-color:var(--ced-primary);color:var(--ced-primary-text)}
         .ced-btn-primary:hover:not(:disabled){background:var(--ced-primary-hover);border-color:var(--ced-primary-hover)}
         .ced-btn-secondary{background:var(--ced-surface);color:var(--ced-text)}
-        .ced-details{margin-top:10px}
-        .ced-details summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--ced-text)}
-        .ced-table-wrap,.ced-scroll{overflow:auto;border:1px solid var(--ced-border);border-radius:8px;margin-top:8px;background:var(--ced-surface)}
+        .ced-details{margin-top:10px;min-width:0;max-width:100%}
+        .ced-details summary{cursor:pointer;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;font-weight:500;color:var(--ced-text);padding:2px 0}
+        .ced-list{display:block;border:1px solid var(--ced-border);border-radius:8px;margin-top:8px;background:var(--ced-surface);min-width:0;max-width:100%;width:100%;overflow:hidden}
+        .ced-list-row{display:flex;justify-content:space-between;gap:6px 12px;padding:10px 12px;border-bottom:1px solid var(--ced-border);font-size:12px;color:var(--ced-text);align-items:flex-start;flex-wrap:wrap}
+        .ced-list-row:last-child{border-bottom:0}
+        .ced-list-name{min-width:0;flex:1 1 auto}
+        .ced-list-amount{flex:0 0 auto;margin-left:auto;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}        .ced-table-wrap,.ced-scroll{display:block;overflow-x:auto;overflow-y:auto;border:1px solid var(--ced-border);border-radius:8px;margin-top:8px;background:var(--ced-surface);min-width:0;max-width:100%;width:100%;box-sizing:border-box;-webkit-overflow-scrolling:touch}
         .ced-scroll{max-height:300px;overflow:auto}
         .ced-scroll-preview{max-height:260px;overflow:auto}
-        .ced-table{width:100%;border-collapse:collapse;font-size:12px;color:var(--ced-text)}
-        .ced-table th,.ced-table td{padding:8px 10px;border-bottom:1px solid var(--ced-border);text-align:left;vertical-align:middle}
+        .ced-table{width:100%;min-width:480px;table-layout:fixed;border-collapse:collapse;font-size:12px;color:var(--ced-text)}
+        .ced-table th,.ced-table td{padding:8px 10px;border-bottom:1px solid var(--ced-border);text-align:left;vertical-align:middle;overflow-wrap:anywhere;word-break:break-word}
         .ced-row-selectable{cursor:pointer}
         .ced-row-selectable:hover{background:color-mix(in srgb, var(--ced-primary) 7%, transparent)}
         .ced-table th{position:sticky;top:0;background:var(--ced-surface-subtle);z-index:1;color:var(--ced-text)}
         .ced-num{text-align:right}
-        .ced-dialog{margin:auto;border:1px solid var(--ced-border);border-radius:14px;padding:0;width:min(1060px,96vw);max-height:92vh;overflow:hidden;background:var(--ced-surface);color:var(--ced-text);color-scheme:light}
+        .ced-dialog{display:none;margin:auto;border:1px solid var(--ced-border);border-radius:14px;padding:0;width:min(1060px,96vw);max-height:92vh;overflow:hidden;background:var(--ced-surface);color:var(--ced-text);color-scheme:light}
         .ced-dialog[open]{display:flex;flex-direction:column}
         .ced-dialog::backdrop{background:rgba(0,0,0,.45)}
         .ced-dialog-head,.ced-dialog-foot{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:16px 20px;border-bottom:1px solid var(--ced-border);background:var(--ced-surface);flex:0 0 auto;z-index:2}
@@ -465,5 +499,6 @@
         .dark .ced .ced-switch button.is-active{color:#86efac;background:#052e16;border-color:#166534}
         .dark .ced .ced-dialog{color-scheme:dark}
         @media(max-width:900px){.ced-grid{grid-template-columns:1fr}.ced-panel-right{border-left:0;border-top:1px solid var(--ced-border)}}
+        @media(max-width:640px){.ced-stats{grid-template-columns:1fr}.ced-card{padding:12px}.ced-actions .ced-btn{width:100%;justify-content:center}.ced-balance{flex-direction:column;gap:8px}}
     </style>
 </div>

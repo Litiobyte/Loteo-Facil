@@ -4,6 +4,17 @@
     .expense-workspace { color: var(--lf-text); min-width: 0; }
     .expense-workspace > .fi-sc { align-items: start; gap: 24px; }
     .expense-workspace .expense-sheet { min-width: 0; }
+    .expense-workspace .fi-section,
+    .expense-workspace .fi-section-content-ctn,
+    .expense-workspace .fi-section-content,
+    .expense-workspace .fi-section-header,
+    .expense-workspace .fi-section-header-content,
+    .expense-workspace .fi-section-header-text-ctn,
+    .expense-workspace .fi-sc-section,
+    .expense-workspace .fi-sc-component,
+    .expense-workspace .fi-grid-col { min-width: 0; max-width: 100%; }
+    .expense-workspace .fi-section-header-heading,
+    .expense-workspace .fi-section-header-description { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
     .expense-sheet .fi-sc { gap: 16px; }
     .expense-sheet .fi-section-header-heading { font-size: 14px; }
     .expense-sheet .fi-section-header-description { font-size: 12px; }
