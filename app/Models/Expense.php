@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ExpenseDeletionService;
+use Closure;
 use Database\Factories\ExpenseFactory;
 use DomainException;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -44,6 +45,12 @@ class Expense extends Model
 {
     /** @use HasFactory<ExpenseFactory> */
     use HasFactory;
+
+    /**
+     * Indica si la escritura en curso forma parte de una operación histórica
+     * autorizada; solo el servicio autorizado la activa de forma transitoria.
+     */
+    private static bool $authorizedHistoricalEdit = false;
 
     /** @var array<string, mixed> */
     protected $attributes = [
@@ -158,6 +165,7 @@ class Expense extends Model
                 throw new DomainException('La exclusión histórica solo se modifica mediante una operación histórica autorizada.');
             }
             if ($original->historical_distribution_blocked && $original->status === ExpenseStatus::Registered
+                && ! self::$authorizedHistoricalEdit
                 && array_diff(array_keys($expense->getDirty()), ['updated_at']) !== []) {
                 throw new DomainException('El gasto histórico registrado requiere una operación histórica autorizada para modificarse.');
             }
@@ -209,6 +217,28 @@ class Expense extends Model
                 throw new DomainException('No se puede editar un gasto pagado o cancelado.');
             }
         });
+    }
+
+    /**
+     * Ejecuta el callback como operación histórica autorizada, permitiendo editar
+     * un gasto histórico registrado. La autorización del actor es responsabilidad
+     * del servicio que invoca este método.
+     *
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    public static function withAuthorizedHistoricalEdit(Closure $callback): mixed
+    {
+        $previous = self::$authorizedHistoricalEdit;
+        self::$authorizedHistoricalEdit = true;
+
+        try {
+            return $callback();
+        } finally {
+            self::$authorizedHistoricalEdit = $previous;
+        }
     }
 
     public function category(): BelongsTo

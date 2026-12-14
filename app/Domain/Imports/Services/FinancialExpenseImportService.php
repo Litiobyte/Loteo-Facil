@@ -236,7 +236,7 @@ class FinancialExpenseImportService
                 || ($current->due_date ?? $current->expense_date)->toDateString() !== $chargeDate) {
                 throw new DomainException('Las fechas cambiaron; vuelva a confirmar la distribución.');
             }
-            $evidence = json_decode((string) $current->notes, true);
+            $evidence = $this->evidenceFromNotes($current->notes);
             if (! $current->historical_distribution_blocked || $current->status !== ExpenseStatus::Registered
                 || ! is_array($evidence) || ($evidence['from_import'] ?? false) !== true
                 || ($evidence['mode'] ?? null) !== 'register_only' || empty($evidence['source']) || empty($evidence['external_id'])
@@ -271,6 +271,129 @@ class FinancialExpenseImportService
         }, 3);
     }
 
+    /**
+     * Edita, como operación histórica autorizada, un gasto importado en modalidad
+     * `register_only` que aún está registrado y no tiene cobros. Conserva el
+     * documento JSON de evidencia en las notas (las notas del editor se guardan
+     * como `admin_notes`), deja una auditoría `authorized_edits` y mantiene la
+     * exclusión histórica activa: la distribución posterior sigue requiriendo la
+     * vía autorizada.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function updateRegisteredExpense(Expense $expense, array $data, User $actor): Expense
+    {
+        abort_unless($actor->exists && $actor->hasRole('super_admin'), 403);
+
+        return DB::transaction(function () use ($expense, $data, $actor): Expense {
+            $current = Expense::query()->lockForUpdate()->findOrFail($expense->id);
+            $evidence = $this->evidenceFromNotes($current->notes);
+            if (! $current->historical_distribution_blocked || $current->status !== ExpenseStatus::Registered
+                || $current->charges()->exists()
+                || ! is_array($evidence) || ($evidence['from_import'] ?? false) !== true
+                || ($evidence['mode'] ?? null) !== 'register_only') {
+                throw new DomainException('El gasto no admite esta edición histórica autorizada.');
+            }
+
+            $edited = array_intersect_key($data, array_flip($current->getFillable()));
+            unset($edited['notes'], $edited['historical_distribution_blocked']);
+            $changed = [];
+            foreach ($edited as $key => $value) {
+                if ($this->attributeChanged($current, $key, $value)) {
+                    $changed[] = $key;
+                }
+            }
+            foreach (['expense_date', 'due_date'] as $dateField) {
+                if (in_array($dateField, $changed, true)) {
+                    $this->guard->lockAndValidate($edited[$dateField]);
+                }
+            }
+
+            $notesText = array_key_exists('notes', $data) ? (string) ($data['notes'] ?? '') : null;
+            $notesChanged = $notesText !== null && $notesText !== (string) $current->notes;
+            if ($changed === [] && ! $notesChanged) {
+                return $current;
+            }
+
+            Expense::withAuthorizedHistoricalEdit(function () use ($current, $edited, $evidence, $actor, $changed, $notesChanged, $notesText): void {
+                $document = $notesChanged ? $this->mergeEditedNotes($evidence, $notesText) : $evidence;
+                $previousEdits = is_array($document['authorized_edits'] ?? null) ? $document['authorized_edits'] : [];
+                $document['authorized_edits'] = [...$previousEdits, [
+                    'authorized_by' => $actor->id,
+                    'fields' => $changed,
+                    'registered_at' => now()->toIso8601String(),
+                ]];
+                $edited['notes'] = json_encode($document, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                $current->update($edited);
+            });
+
+            return $current->refresh();
+        });
+    }
+
+    /**
+     * Conserva el documento de evidencia ante una edición de las notas. Si el texto
+     * entrante es una ronda de ida y vuelta del propio documento se mantiene el
+     * almacenado; en otro caso el texto se guarda como `admin_notes`.
+     *
+     * @param  array<string, mixed>  $evidence
+     * @return array<string, mixed>
+     */
+    private function mergeEditedNotes(array $evidence, string $incoming): array
+    {
+        $incomingDocument = $this->evidenceFromNotes($incoming);
+        if (is_array($incomingDocument)
+            && ($incomingDocument['from_import'] ?? false) === true
+            && ($incomingDocument['mode'] ?? null) === ($evidence['mode'] ?? null)
+            && ($incomingDocument['source'] ?? null) === ($evidence['source'] ?? null)
+            && ($incomingDocument['external_id'] ?? null) === ($evidence['external_id'] ?? null)) {
+            return $evidence;
+        }
+
+        $text = trim($incoming);
+        if ($text === '') {
+            unset($evidence['admin_notes']);
+
+            return $evidence;
+        }
+        $evidence['admin_notes'] = $text;
+
+        return $evidence;
+    }
+
+    private function attributeChanged(Expense $expense, string $key, mixed $value): bool
+    {
+        $original = $expense->getAttribute($key);
+
+        if ($original instanceof Carbon) {
+            return $value !== null && $value !== ''
+                && $original->toDateString() !== Carbon::parse((string) $value)->toDateString();
+        }
+
+        if ($original === null) {
+            return $value !== null && $value !== '';
+        }
+
+        if ($original instanceof \BackedEnum) {
+            return $original->value !== $value;
+        }
+
+        if (is_array($original)) {
+            $normalize = fn (mixed $rows): array => array_map(fn (array $row): array => [
+                'propietario_id' => (int) ($row['propietario_id'] ?? 0),
+                'amount' => (float) ($row['amount'] ?? 0),
+            ], is_array($rows) ? array_values($rows) : []);
+
+            return $normalize($original) !== $normalize($value);
+        }
+
+        if (is_numeric($original) && is_numeric($value)) {
+            return abs((float) $original - (float) $value) >= 0.005;
+        }
+
+        return (string) $original !== (string) $value;
+    }
+
     public function validateExisting(HistoricalExternalIdentity $identity, array $data, string $scope): void
     {
         $expense = $identity->identifiable_type === (new Expense)->getMorphClass()
@@ -278,10 +401,10 @@ class FinancialExpenseImportService
         if (! $expense) {
             throw new DomainException('Identidad externa con vínculo inexistente; requiere revisión manual.');
         }
-        $evidence = json_decode((string) $expense->notes, true);
+        $evidence = $this->evidenceFromNotes($expense->notes);
         $subsequentDistribution = is_array($evidence) ? ($evidence['subsequent_distribution'] ?? null) : null;
         if (is_array($evidence)) {
-            unset($evidence['subsequent_distribution']);
+            unset($evidence['subsequent_distribution'], $evidence['reversal_audit'], $evidence['authorized_edits'], $evidence['admin_notes']);
         }
         if ($evidence !== $this->evidence($data)
             || $expense->title !== $data['title']
@@ -325,6 +448,32 @@ class FinancialExpenseImportService
                 throw new DomainException('Los cobros de la identidad cambiaron; requiere revisión manual.');
             }
         }
+    }
+
+    /**
+     * Decodifica la evidencia JSON guardada en las notas del gasto. Tolera auditorías
+     * heredadas concatenadas como texto plano después del documento JSON; si no hay
+     * documento JSON legible devuelve null.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function evidenceFromNotes(?string $notes): ?array
+    {
+        $notes = (string) $notes;
+        $decoded = json_decode($notes, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        $end = strrpos($notes, '}');
+        while ($end !== false) {
+            $decoded = json_decode(substr($notes, 0, $end + 1), true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+            $end = strrpos(substr($notes, 0, $end), '}');
+        }
+
+        return null;
     }
 
     private function evidence(array $data): array

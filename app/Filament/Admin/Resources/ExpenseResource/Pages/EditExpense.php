@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources\ExpenseResource\Pages;
 
 use App\Domain\Documents\Services\DocumentService;
 use App\Domain\Expenses\Enums\ExpenseStatus;
+use App\Domain\Imports\Services\FinancialExpenseImportService;
 use App\Filament\Admin\Resources\ExpenseResource;
 use App\Filament\Forms\FinancialReceipt;
 use App\Models\DocumentType;
@@ -139,6 +140,10 @@ class EditExpense extends EditRecord
         unset($data['status'], $data['funded_amount']);
         if ($record->status === ExpenseStatus::Distributed) {
             $data = array_intersect_key($data, array_flip(['title', 'notes']));
+        }
+
+        if ($record->historical_distribution_blocked && $record->status === ExpenseStatus::Registered) {
+            return app(FinancialExpenseImportService::class)->updateRegisteredExpense($record, $data, auth()->user());
         }
 
         return parent::handleRecordUpdate($record, $data);

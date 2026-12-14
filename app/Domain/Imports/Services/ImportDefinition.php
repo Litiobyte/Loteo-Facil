@@ -64,7 +64,7 @@ class ImportDefinition
                 'estado_civil' => 'Estado civil',
             ],
             'lots' => ['codigo' => 'Código', 'metros_cuadrados' => 'Superficie m² (solo creación)', 'estado' => 'Estado (solo creación)', 'notas' => 'Notas'],
-            'shares' => ['rut' => 'RUT del propietario existente', 'quantity' => 'Cantidad total de acciones', 'amount' => 'Total aportado (vacío = desconocido)', 'reference_date' => 'Fecha de referencia (AAAA-MM-DD, opcional)', 'notes' => 'Observaciones'],
+            'shares' => ['rut' => 'RUT del propietario existente', 'quantity' => 'Cantidad total de acciones', 'amount' => 'Total aportado (vacío = desconocido)', 'estado' => 'Estado (activa o inactiva, vacío = activa)', 'reference_date' => 'Fecha de referencia (AAAA-MM-DD, opcional)', 'notes' => 'Observaciones'],
             default => throw ValidationException::withMessages(['type' => 'Tipo no soportado.']),
         };
     }
@@ -135,6 +135,9 @@ class ImportDefinition
         }
         if ($type === 'shares' && isset($data['rut'])) {
             $data['rut'] = ChileanRut::normalize($data['rut']);
+        }
+        if ($type === 'shares' && isset($data['estado'])) {
+            $data['estado'] = mb_strtolower(trim((string) $data['estado']));
         }
         if ($type === 'owners') {
             if (isset($data['rut'])) {

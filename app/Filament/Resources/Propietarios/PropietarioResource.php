@@ -36,6 +36,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PropietarioResource extends Resource
 {
@@ -281,6 +282,77 @@ class PropietarioResource extends Resource
                 'lotesActivos as lotes_activos_m2_sum' => fn (Builder $query): Builder => $query
                     ->whereIn('estado', ['reservado', 'vendido']),
             ], 'metros_cuadrados');
+    }
+
+    public static function exportPropietariosCsv(Builder $query): StreamedResponse
+    {
+        $fileName = sprintf('propietarios-%s.csv', now()->format('Ymd-His'));
+        $usesShares = CommunitySetting::current()->usesShares();
+        $usesLots = CommunitySetting::current()->usesLots();
+
+        return response()->streamDownload(function () use ($query, $usesShares, $usesLots): void {
+            $handle = fopen('php://output', 'w');
+
+            if (! $handle) {
+                return;
+            }
+
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            $headers = [
+                'ID', 'Estado', 'Nombre', 'Apellido', 'RUT', 'Correo electrónico', 'Telefono',
+                'Direccion', 'Region', 'Comuna', 'Nacionalidad', 'Profesion', 'Estado civil',
+            ];
+            if ($usesShares) {
+                $headers[] = 'Acciones vigentes';
+                $headers[] = 'Superficie equivalente m²';
+            }
+            if ($usesLots) {
+                $headers[] = 'N lotes asignados';
+                $headers[] = 'Hectareas totales';
+            }
+            fputcsv($handle, $headers, ';', '"', '');
+
+            foreach ($query->lazy(200) as $propietario) {
+                if (! $propietario instanceof Propietario) {
+                    continue;
+                }
+
+                $row = [
+                    $propietario->id,
+                    ($propietario->status instanceof PropietarioStatus ? $propietario->status : PropietarioStatus::from($propietario->status))->getLabel(),
+                    $propietario->nombre,
+                    $propietario->apellido,
+                    $propietario->rut,
+                    $propietario->email,
+                    $propietario->telefono ?? '',
+                    $propietario->direccion ?? '',
+                    $propietario->region?->nombre ?? '',
+                    $propietario->comuna?->nombre ?? '',
+                    $propietario->nacionalidad ?? '',
+                    $propietario->profesion ?? '',
+                    $propietario->estado_civil ?? '',
+                ];
+                if ($usesShares) {
+                    $totals = $propietario->shareTotals();
+                    $row[] = $totals['quantity'];
+                    $row[] = ChileanNumber::format($totals['square_meters']);
+                }
+                if ($usesLots) {
+                    $row[] = $propietario->lotes_asignados_count ?? 0;
+                    $row[] = number_format(((float) ($propietario->lotes_activos_m2_sum ?? 0)) / 10000, 2, ',', '.');
+                }
+                $row = array_map(
+                    fn (mixed $value): mixed => is_string($value) && preg_match('/^[\s]*[=+\-@]/u', $value) ? "'".$value : $value,
+                    $row,
+                );
+                fputcsv($handle, $row, ';', '"', '');
+            }
+
+            fclose($handle);
+        }, $fileName, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     public static function getRelations(): array

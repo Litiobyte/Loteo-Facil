@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Domain\Users\Services\UserDeletionService;
 use App\Notifications\WelcomeUser;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
@@ -27,6 +28,13 @@ class User extends Authenticatable implements FilamentUser
     use Notifiable;
 
     protected string $guard_name = 'web';
+
+    protected static function booted(): void
+    {
+        static::deleting(function (User $user): void {
+            app(UserDeletionService::class)->detachReferences($user);
+        });
+    }
 
     public function sendWelcomeNotification(): void
     {

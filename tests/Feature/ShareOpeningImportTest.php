@@ -20,6 +20,7 @@ use App\Support\ChileanRut;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -67,7 +68,7 @@ class ShareOpeningImportTest extends TestCase
     private function preview(array $rows, string $mode = 'skip'): DataImport
     {
         $handle = fopen('php://temp', 'w+');
-        fputcsv($handle, ['rut', 'quantity', 'amount', 'reference_date', 'notes'], ',', '"', '');
+        fputcsv($handle, ['rut', 'quantity', 'amount', 'estado', 'reference_date', 'notes'], ',', '"', '');
         foreach ($rows as $row) {
             fputcsv($handle, $row, ',', '"', '');
         }
@@ -82,7 +83,7 @@ class ShareOpeningImportTest extends TestCase
     public function test_imports_exact_opening_with_audit_and_retries_without_duplicates(): void
     {
         $owner = $this->owner();
-        $rows = [[$owner->rut, '2.1250', '123456.78', '2026-01-01', 'Saldo inicial']];
+        $rows = [[$owner->rut, '2.1250', '123456.78', 'activa', '2026-01-01', 'Saldo inicial']];
         $import = $this->preview($rows);
         $this->assertSame(0, $import->error_count);
         $this->assertDatabaseCount('share_holdings', 0);
@@ -105,20 +106,20 @@ class ShareOpeningImportTest extends TestCase
         $this->service->execute($retry, $this->admin, true);
         $this->assertDatabaseCount('share_holdings', 1);
         $this->assertDatabaseCount('share_contributions', 1);
-        $conflict = $this->preview([[$owner->rut, '3', '123456.78', '2026-01-01', 'Saldo inicial']], 'update');
+        $conflict = $this->preview([[$owner->rut, '3', '123456.78', '', '2026-01-01', 'Saldo inicial']], 'update');
         $this->assertSame(1, $conflict->error_count);
     }
 
     public function test_unknown_amount_is_not_zero_and_can_later_be_reconciled(): void
     {
         $owner = $this->owner();
-        $rows = [[$owner->rut, '5', '', '', '']];
+        $rows = [[$owner->rut, '5', '', '', '', '']];
         $this->service->execute($this->preview($rows), $this->admin, true);
         $this->assertDatabaseCount('share_contributions', 0);
         $this->assertNull(ShareHolding::query()->sole()->acquired_at);
         $this->assertTrue(app(ShareContributionService::class)->summary($owner)['has_unknown_history']);
         $this->assertSame(1, $this->preview($rows)->skipped_count);
-        $known = $this->preview([[$owner->rut, '5', '0', '', '']]);
+        $known = $this->preview([[$owner->rut, '5', '0', '', '', '']]);
         $this->assertSame(0, $known->error_count);
         $this->service->execute($known, $this->admin, true);
         $this->assertSame('0.00', ShareContribution::query()->sole()->amount);
@@ -134,8 +135,8 @@ class ShareOpeningImportTest extends TestCase
         $holding = $holdings->initializeHistorical($owner, '3', '2026-01-02', 'legacy', 'Anterior', $this->admin);
         $holdings->adjust($holding, '3', 'inactive', 'deactivate', 'Inactiva', $this->admin);
         $before = $holding->fresh()->getAttributes();
-        $this->assertSame(1, $this->preview([[$owner->rut, '4', '100', '', '']])->error_count);
-        $done = $this->service->execute($this->preview([[$owner->rut, '3', '100', '', '']]), $this->admin, true);
+        $this->assertSame(1, $this->preview([[$owner->rut, '4', '100', '', '', '']])->error_count);
+        $done = $this->service->execute($this->preview([[$owner->rut, '3', '100', '', '', '']]), $this->admin, true);
         $this->assertSame('completed', $done->status);
         $this->assertSame($before, $holding->fresh()->getAttributes());
         $this->assertDatabaseCount('share_holdings', 1);
@@ -144,15 +145,15 @@ class ShareOpeningImportTest extends TestCase
     public function test_rejects_duplicate_ruts_bad_numbers_dates_and_unknown_owners(): void
     {
         $owner = $this->owner();
-        $duplicate = $this->preview([[$owner->rut, '1', '', '', ''], [$owner->rut, '2', '', '', '']]);
+        $duplicate = $this->preview([[$owner->rut, '1', '', '', '', ''], [$owner->rut, '2', '', '', '', '']]);
         $this->assertSame(2, $duplicate->error_count);
         foreach ([
-            [$owner->rut, '1,5', '', '', ''],
-            [$owner->rut, '1.00001', '', '', ''],
-            [$owner->rut, '1', '-1', '', ''],
-            [$owner->rut, '1', '10.001', '', ''],
-            [$owner->rut, '1', '100', today()->addDay()->toDateString(), ''],
-            ['12.345.678-5', '1', '', '', ''],
+            [$owner->rut, '1,5', '', '', '', ''],
+            [$owner->rut, '1.00001', '', '', '', ''],
+            [$owner->rut, '1', '-1', '', '', ''],
+            [$owner->rut, '1', '10.001', '', '', ''],
+            [$owner->rut, '1', '100', '', today()->addDay()->toDateString(), ''],
+            ['12.345.678-5', '1', '', '', '', ''],
         ] as $row) {
             $this->assertSame(1, $this->preview([$row])->error_count);
         }
@@ -164,8 +165,8 @@ class ShareOpeningImportTest extends TestCase
         CommunitySetting::current()->update(['share_precision' => 0, 'authorized_shares' => '5']);
         $a = $this->owner();
         $b = $this->owner();
-        $this->assertSame(1, $this->preview([[$a->rut, '0.5', '', '', '']])->error_count);
-        $import = $this->preview([[$a->rut, '3', '100', '', ''], [$b->rut, '3', '200', '', '']]);
+        $this->assertSame(1, $this->preview([[$a->rut, '0.5', '', '', '', '']])->error_count);
+        $import = $this->preview([[$a->rut, '3', '100', '', '', ''], [$b->rut, '3', '200', '', '', '']]);
         $this->assertSame(1, $import->created_count);
         $this->assertSame(1, $import->error_count);
         $done = $this->service->execute($import, $this->admin, true);
@@ -176,12 +177,12 @@ class ShareOpeningImportTest extends TestCase
     public function test_changes_after_preview_are_rejected_and_capacity_is_rechecked(): void
     {
         $owner = $this->owner();
-        $import = $this->preview([[$owner->rut, '3', '100', '', '']]);
+        $import = $this->preview([[$owner->rut, '3', '100', '', '', '']]);
         app(ShareHoldingService::class)->initializeHistorical($owner, '3', null, 'concurrent', 'Concurrente', $this->admin);
         $this->assertSame(1, $this->service->execute($import, $this->admin, true)->error_count);
         $this->assertDatabaseCount('share_contributions', 0);
         $other = $this->owner();
-        $import = $this->preview([[$other->rut, '3', '100', '', '']]);
+        $import = $this->preview([[$other->rut, '3', '100', '', '', '']]);
         CommunitySetting::current()->update(['authorized_shares' => '5']);
         $this->assertSame(1, $this->service->execute($import, $this->admin, true)->error_count);
         $this->assertDatabaseCount('share_holdings', 1);
@@ -190,7 +191,7 @@ class ShareOpeningImportTest extends TestCase
     public function test_row_rolls_back_holding_and_movement_if_contribution_fails(): void
     {
         $owner = $this->owner();
-        $import = $this->preview([[$owner->rut, '3', '100', '', '']]);
+        $import = $this->preview([[$owner->rut, '3', '100', '', '', '']]);
         $this->mock(ShareContributionService::class, function (Mockery\MockInterface $mock): void {
             $mock->shouldReceive('recordOpening')->once()->andReturnUsing(function (Propietario $owner): void {
                 app(ShareHoldingService::class)->initializeHistorical($owner, '3', null, 'rollback', 'Rollback', $this->admin);
@@ -206,7 +207,7 @@ class ShareOpeningImportTest extends TestCase
     public function test_requires_explicit_confirmation(): void
     {
         $owner = $this->owner();
-        $import = $this->preview([[$owner->rut, '1', '', '', '']]);
+        $import = $this->preview([[$owner->rut, '1', '', '', '', '']]);
         $this->expectException(ValidationException::class);
         $this->service->execute($import, $this->admin, false);
     }
@@ -214,7 +215,7 @@ class ShareOpeningImportTest extends TestCase
     public function test_reimport_does_not_falsely_confirm_a_changed_current_balance(): void
     {
         $owner = $this->owner();
-        $rows = [[$owner->rut, '5', '100', '', '']];
+        $rows = [[$owner->rut, '5', '100', '', '', '']];
         $this->service->execute($this->preview($rows), $this->admin, true);
         $retry = $this->preview($rows);
         $this->assertSame(1, $retry->skipped_count);
@@ -227,12 +228,64 @@ class ShareOpeningImportTest extends TestCase
     public function test_reimport_detects_corrections_to_the_original_contribution(): void
     {
         $owner = $this->owner();
-        $rows = [[$owner->rut, '5', '100', '', '']];
+        $rows = [[$owner->rut, '5', '100', '', '', '']];
         $this->service->execute($this->preview($rows), $this->admin, true);
         app(ShareContributionService::class)->correct(
             ShareContribution::query()->sole(), '200', 'Corrección posterior', 'corrected', $this->admin
         );
         $this->assertSame(1, $this->preview($rows)->error_count);
+    }
+
+    public function test_imports_inactive_state_for_both_routes(): void
+    {
+        $contributionOwner = $this->owner();
+        $historicalOwner = $this->owner();
+        $rows = [
+            [$contributionOwner->rut, '3', '100', 'inactiva', '2026-01-01', 'Saldo inicial'],
+            [$historicalOwner->rut, '2', '', 'Inactiva', '', ''],
+        ];
+        $import = $this->preview($rows);
+        $this->assertSame(0, $import->error_count);
+        $this->service->execute($import, $this->admin, true);
+        $this->assertSame('inactive', $contributionOwner->fresh()->shareHoldings->sole()->status);
+        $this->assertSame('inactive', $historicalOwner->fresh()->shareHoldings->sole()->status);
+        $this->assertSame('inactive', ShareContribution::query()->sole()->context['request']['status']);
+        $totals = app(ShareHoldingService::class)->totals();
+        $this->assertSame('5.0000', $totals['issued']);
+        $this->assertSame('0', $totals['active']);
+        $this->assertSame(2, $this->preview($rows)->skipped_count);
+    }
+
+    public function test_rejects_invalid_state_and_detects_state_changes_on_reimport(): void
+    {
+        $owner = $this->owner();
+        $this->assertSame(1, $this->preview([[$owner->rut, '1', '', 'activada', '', '']])->error_count);
+        $rows = [[$owner->rut, '2', '', '', '', '']];
+        $this->service->execute($this->preview($rows), $this->admin, true);
+        $changed = $this->preview([[$owner->rut, '2', '', 'inactiva', '', '']]);
+        $this->assertSame(1, $changed->error_count);
+        $this->assertSame('active', $owner->fresh()->shareHoldings()->sole()->status);
+    }
+
+    public function test_legacy_stored_requests_without_state_remain_skippable(): void
+    {
+        $contributionOwner = $this->owner();
+        $historicalOwner = $this->owner();
+        $contributionRows = [[$contributionOwner->rut, '2', '100', '', '', '']];
+        $historicalRows = [[$historicalOwner->rut, '3', '', '', '', '']];
+        $this->service->execute($this->preview($contributionRows), $this->admin, true);
+        $this->service->execute($this->preview($historicalRows), $this->admin, true);
+        $contribution = ShareContribution::query()->sole();
+        $context = $contribution->context;
+        unset($context['request']['status']);
+        /** El modelo prohíbe actualizaciones por diseño; se simula un registro legado directamente en la base. */
+        DB::table('share_contributions')->whereKey($contribution->id)->update(['context' => json_encode($context)]);
+        $movement = ShareMovement::query()->whereIn('share_holding_id', $historicalOwner->shareHoldings()->pluck('id'))->sole();
+        $movementContext = $movement->context;
+        unset($movementContext['request']['status']);
+        DB::table('share_movements')->whereKey($movement->id)->update(['context' => json_encode($movementContext)]);
+        $this->assertSame(1, $this->preview($contributionRows, 'update')->skipped_count);
+        $this->assertSame(1, $this->preview($historicalRows, 'update')->skipped_count);
     }
 
     public function test_lots_mode_rejects_uploads(): void
