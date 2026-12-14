@@ -60,6 +60,15 @@ class DocumentManager extends Component implements HasForms
     public bool $existingOnly = false;
 
     #[Locked]
+    public string $heading = 'Documentos y comprobantes';
+
+    #[Locked]
+    public string $description = 'Suba los documentos y comprobantes asociados a este registro.';
+
+    #[Locked]
+    public string $variant = 'default';
+
+    #[Locked]
     public array $preview = [];
 
     public array $fileTypes = [];
@@ -79,7 +88,7 @@ class DocumentManager extends Component implements HasForms
 
     public $replacement = null;
 
-    public function mount(Model $entity, string $moduleKey, bool $multiple = true, bool $required = false, bool $readOnly = false, bool $embedded = false, bool $existingOnly = false, ?int $categoryId = null): void
+    public function mount(Model $entity, string $moduleKey, bool $multiple = true, bool $required = false, bool $readOnly = false, bool $embedded = false, bool $existingOnly = false, ?int $categoryId = null, ?string $heading = null, ?string $description = null, string $variant = 'default'): void
     {
         abort_unless($entity->exists && DocumentService::moduleFor($entity::class) === $moduleKey, 404);
         $this->entityClass = $entity::class;
@@ -91,6 +100,9 @@ class DocumentManager extends Component implements HasForms
         $this->embedded = $embedded;
         $this->existingOnly = $existingOnly;
         $this->categoryId = $categoryId;
+        $this->heading = $heading ?: $this->heading;
+        $this->description = $description ?: $this->description;
+        $this->variant = $variant;
         $this->entity();
         if ($embedded) {
             $this->form->fill(['categoryId' => $this->categoryId]);
@@ -107,7 +119,7 @@ class DocumentManager extends Component implements HasForms
     {
         return $schema->components([
             FileUpload::make('incomingFiles')
-                ->label('Adjuntar archivos')
+                ->label(fn (): string => $this->variant === 'collection' ? 'Archivos' : 'Adjuntar archivos')
                 ->helperText('PDF, JPG, PNG o WEBP · Máximo 10 MB por archivo · Hasta 20 archivos por carga. Límites del servidor: '.ini_get('upload_max_filesize').' por archivo y '.ini_get('post_max_size').' por solicitud.')
                 ->multiple()
                 ->disk('local')
@@ -127,7 +139,8 @@ class DocumentManager extends Component implements HasForms
                         }
                     }
                     $component->state([]);
-                }),
+                })
+                ->extraAttributes(fn (): array => $this->variant === 'collection' ? ['class' => 'lf-doc-hidden-upload'] : []),
             Select::make('categoryId')->label('Categoría de los archivos')->placeholder('Sin categoría')
                 ->options(fn (): array => DocumentCategory::options())
                 ->visible(fn (): bool => $this->moduleKey === 'comunidad')->searchable(),
@@ -157,6 +170,28 @@ class DocumentManager extends Component implements HasForms
         $this->replacementDocumentId = $documentId;
         $this->replacementForm->fill();
         $this->dispatch('open-modal', id: 'document-replacement-'.$this->getId());
+    }
+
+    public function startReplace(int $documentId): void
+    {
+        abort_if($this->readOnly, 403);
+        $document = $this->document($documentId);
+        Gate::authorize('update', $document);
+        $this->replacementDocumentId = $documentId;
+        $this->replacement = null;
+        $this->resetValidation('replacement');
+    }
+
+    public function openReplace(int $documentId): void
+    {
+        $this->startReplace($documentId);
+    }
+
+    public function cancelReplace(): void
+    {
+        $this->replacementDocumentId = null;
+        $this->replacement = null;
+        $this->resetValidation('replacement');
     }
 
     public function replaceSelected(): void
@@ -259,6 +294,7 @@ class DocumentManager extends Component implements HasForms
         validator(['replacement' => $file], ['replacement' => ['required', 'file']])->validate();
         app(DocumentService::class)->replace(auth()->user(), $document, $file);
         $this->reset('replacement');
+        $this->replacementDocumentId = null;
         $this->preview = [];
         $this->dispatch('participation-documents-updated');
     }
@@ -357,7 +393,10 @@ class DocumentManager extends Component implements HasForms
             ->latest()->paginate(10, ['*'], 'documents-'.md5($this->entityClass.':'.$this->entityId));
 
         if ($this->readOnly) {
-            return view($this->embedded ? 'livewire.document-manager-embedded' : 'livewire.document-list', ['documents' => $documents]);
+            return view($this->embedded ? 'livewire.document-manager-embedded' : 'livewire.document-list', [
+                'documents' => $documents,
+                'types' => collect(),
+            ]);
         }
 
         $types = DocumentType::query()->where('community_id', 1)->where('is_active', true)

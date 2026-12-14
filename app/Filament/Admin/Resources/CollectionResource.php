@@ -7,16 +7,20 @@ use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
 use App\Domain\Collections\Services\BulkCollectionApplicationService;
 use App\Domain\Collections\Services\CollectionApplicationService;
+use App\Domain\Documents\Services\DocumentService;
+use App\Domain\Statements\Services\AdminOwnerStatementService;
 use App\Filament\Admin\Resources\CollectionResource\Pages\CreateCollection;
 use App\Filament\Admin\Resources\CollectionResource\Pages\EditCollection;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ListCollections;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ViewCollection;
 use App\Filament\Admin\Resources\CollectionResource\RelationManagers\AllocationsRelationManager;
 use App\Filament\Forms\ChileanNumberInput;
-use App\Filament\Forms\FinancialReceipt;
+use App\Livewire\DocumentManager;
 use App\Models\Collection;
 use App\Models\PartnerCharge;
+use App\Models\Propietario;
 use App\Support\AdminTableColumns;
+use App\Support\ChileanNumber;
 use BackedEnum;
 use DomainException;
 use Filament\Actions\Action;
@@ -35,7 +39,12 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Livewire;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -67,104 +76,108 @@ class CollectionResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema
+            ->columns(['default' => 1])
             ->components([
-                Section::make()
-                    ->compact()
-                    ->divided()
+                Group::make()
+                    ->visibleOn('edit')
+                    ->columnSpanFull()
                     ->schema([
-                        Section::make('Información del Recaudacion')
-                            ->contained(false)
-                            ->compact()
-                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                        static::metricsSection(),
+                    ]),
+                Grid::make(['default' => 1, 'xl' => 3])
+                    ->columnSpanFull()
+                    ->schema([
+                        Group::make()
+                            ->columnSpan(['default' => 1, 'xl' => 2])
                             ->schema([
-                                Select::make('propietario_id')
-                                    ->label('Propietario')
-                                    ->relationship('propietario', 'nombre')
-                                    ->getOptionLabelFromRecordUsing(fn ($record): string => $record->nombre_completo)
-                                    ->searchable(['nombre', 'apellido'])
-                                    ->preload()
-                                    ->required()
-                                    ->validationMessages([
-                                        'required' => 'Debe seleccionar un propietario.',
+                                Section::make('Información de la recaudación')
+                                    ->description('Identifica el pago recibido y su propietario.')
+                                    ->columns(['default' => 1, 'md' => 2])
+                                    ->schema([
+                                        Select::make('propietario_id')
+                                            ->label('Propietario')
+                                            ->relationship('propietario', 'nombre')
+                                            ->getOptionLabelFromRecordUsing(fn ($record): string => $record->nombre_completo)
+                                            ->searchable(['nombre', 'apellido'])
+                                            ->preload()
+                                            ->required()
+                                            ->live()
+                                            ->columnSpanFull()
+                                            ->validationMessages([
+                                                'required' => 'Debe seleccionar un propietario.',
+                                            ]),
+                                        ChileanNumberInput::make('amount')
+                                            ->label('Monto recibido')
+                                            ->required()
+                                            ->minValue(0.01)
+                                            ->prefix('$')
+                                            ->rule('gt:0')
+                                            ->live(onBlur: true)
+                                            ->helperText('Ingrese el monto total recibido para este pago.')
+                                            ->validationMessages([
+                                                'required' => 'El monto es obligatorio.',
+                                                'numeric' => 'El monto debe ser numérico.',
+                                                'gt' => 'El monto debe ser mayor a 0.',
+                                            ]),
+                                        DatePicker::make('collection_date')
+                                            ->label('Fecha de pago')
+                                            ->native(false)
+                                            ->displayFormat('d/m/Y')
+                                            ->maxDate(now())
+                                            ->required()
+                                            ->validationMessages([
+                                                'required' => 'La fecha de pago es obligatoria.',
+                                                'max' => 'La fecha de pago no puede ser futura.',
+                                            ]),
+                                        Select::make('collection_method')
+                                            ->label('Método de pago')
+                                            ->native(false)
+                                            ->required()
+                                            ->options([
+                                                CollectionMethod::Efectivo->value => CollectionMethod::Efectivo->getLabel(),
+                                                CollectionMethod::Transferencia->value => CollectionMethod::Transferencia->getLabel(),
+                                                CollectionMethod::Cheque->value => CollectionMethod::Cheque->getLabel(),
+                                                CollectionMethod::Otro->value => CollectionMethod::Otro->getLabel(),
+                                            ])
+                                            ->validationMessages([
+                                                'required' => 'Debe seleccionar el método de pago.',
+                                            ]),
+                                        TextInput::make('reference')
+                                            ->label('Referencia')
+                                            ->maxLength(255)
+                                            ->helperText('Opcional: número de transferencia, cheque u otra referencia.'),
+                                        Textarea::make('notes')
+                                            ->label('Notas')
+                                            ->rows(3)
+                                            ->columnSpanFull()
+                                            ->placeholder('Información adicional (opcional)'),
                                     ]),
-                                ChileanNumberInput::make('amount')
-                                    ->label('Monto')
-                                    ->required()
-                                    ->minValue(0.01)
-                                    ->prefix('$')
-                                    ->rule('gt:0')
-                                    ->helperText('Ingrese el monto total recibido para este pago.')
-                                    ->validationMessages([
-                                        'required' => 'El monto es obligatorio.',
-                                        'numeric' => 'El monto debe ser numérico.',
-                                        'gt' => 'El monto debe ser mayor a 0.',
+                                Section::make('Documentos y comprobantes')
+                                    ->description('PDF, JPG, PNG o WEBP — Máximo 10 MB por archivo.')
+                                    ->visibleOn('create')
+                                    ->schema([
+                                        View::make('filament.admin.collections.create-documents-manager')
+                                            ->columnSpanFull(),
                                     ]),
-                                DatePicker::make('collection_date')
-                                    ->label('Fecha de pago')
-                                    ->native(false)
-                                    ->displayFormat('d/m/Y')
-                                    ->maxDate(now())
-                                    ->required()
-                                    ->validationMessages([
-                                        'required' => 'La fecha de pago es obligatoria.',
-                                        'max' => 'La fecha de pago no puede ser futura.',
+                                Section::make('Documentos y comprobantes')
+                                    ->description('PDF, JPG, PNG o WEBP — Máximo 10 MB por archivo.')
+                                    ->visibleOn('edit')
+                                    ->schema([
+                                        Livewire::make(DocumentManager::class, fn (?Collection $record): array => [
+                                            'entity' => $record,
+                                            'moduleKey' => $record ? DocumentService::moduleFor($record::class) : 'finanzas',
+                                            'required' => false,
+                                            'readOnly' => false,
+                                            'embedded' => true,
+                                            'heading' => 'Documentos y comprobantes',
+                                            'description' => 'PDF, JPG, PNG o WEBP — Máximo 10 MB por archivo.',
+                                            'variant' => 'collection',
+                                        ])->key('collection-documents-edit')->columnSpanFull(),
                                     ]),
-                                Select::make('collection_method')
-                                    ->label('Método de pago')
-                                    ->native(false)
-                                    ->required()
-                                    ->options([
-                                        CollectionMethod::Efectivo->value => CollectionMethod::Efectivo->getLabel(),
-                                        CollectionMethod::Transferencia->value => CollectionMethod::Transferencia->getLabel(),
-                                        CollectionMethod::Cheque->value => CollectionMethod::Cheque->getLabel(),
-                                        CollectionMethod::Otro->value => CollectionMethod::Otro->getLabel(),
-                                    ])
-                                    ->validationMessages([
-                                        'required' => 'Debe seleccionar el método de pago.',
-                                    ]),
-                                TextInput::make('reference')
-                                    ->label('Referencia')
-                                    ->maxLength(255)
-                                    ->helperText('Opcional: número de transferencia, cheque u otra referencia.'),
-                                Textarea::make('notes')
-                                    ->label('Notas')
-                                    ->rows(3)
-                                    ->columnSpanFull(),
                             ]),
-                        Section::make('Comprobante (opcional)')
-                            ->visibleOn('create')
-                            ->contained(false)
-                            ->compact()
-                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
-                            ->schema(FinancialReceipt::fields()),
-                        Section::make('Aplicación del Recaudacion')
-                            ->visibleOn('edit')
-                            ->contained(false)
-                            ->compact()
-                            ->columns(3)
-                            ->schema([
-                                Select::make('status')
-                                    ->label('Estado')
-                                    ->native(false)
-                                    ->disabled()
-                                    ->dehydrated(false)
-                                    ->options([
-                                        CollectionStatus::PendingApplication->value => 'Pendiente de aplicación',
-                                        CollectionStatus::PartiallyApplied->value => 'Parcialmente aplicado',
-                                        CollectionStatus::FullyApplied->value => 'Totalmente aplicado',
-                                        CollectionStatus::Cancelled->value => 'Cancelado',
-                                    ]),
-                                ChileanNumberInput::make('applied_amount')
-                                    ->label('Monto aplicado')
-                                    ->prefix('$')
-                                    ->disabled()
-                                    ->dehydrated(false),
-                                ChileanNumberInput::make('unapplied_amount')
-                                    ->label('Monto no aplicado')
-                                    ->prefix('$')
-                                    ->disabled()
-                                    ->dehydrated(false),
-                            ]),
+                        Group::make()
+                            ->columnSpan(['default' => 1, 'xl' => 1])
+                            ->schema(static::ownerContextSchema()),
                     ]),
             ]);
     }
@@ -172,53 +185,296 @@ class CollectionResource extends Resource
     public static function infolist(Schema $schema): Schema
     {
         return $schema
+            ->columns(['default' => 1])
             ->components([
-                Section::make('Resumen del Recaudacion')
-                    ->columns(3)
+                TextEntry::make('collection_context')
+                    ->hiddenLabel()
+                    ->state(fn (Collection $record): string => 'Pago de gastos comunes · '.($record->propietario?->nombre_completo ?? '-'))
+                    ->color('gray')
+                    ->columnSpanFull(),
+                static::metricsSection(),
+                Grid::make(['default' => 1, 'xl' => 3])
+                    ->columnSpanFull()
                     ->schema([
-                        TextEntry::make('propietario.nombre_completo')
-                            ->label('Propietario'),
-                        TextEntry::make('collection_date')
-                            ->label('Fecha de pago')
-                            ->date('d/m/Y'),
-                        TextEntry::make('collection_method')
-                            ->label('Método')
-                            ->formatStateUsing(fn (CollectionMethod|string $state): string => $state instanceof CollectionMethod ? $state->getLabel() : CollectionMethod::from($state)->getLabel()),
-                        TextEntry::make('amount')
-                            ->label('Monto total')
-                            ->money('CLP', locale: 'es_CL'),
-                        TextEntry::make('applied_amount')
-                            ->label('Monto aplicado')
-                            ->money('CLP', locale: 'es_CL'),
-                        TextEntry::make('unapplied_amount')
-                            ->label('Monto no aplicado')
-                            ->money('CLP', locale: 'es_CL'),
-                        TextEntry::make('status')
-                            ->label('Estado')
-                            ->badge()
-                            ->formatStateUsing(fn (CollectionStatus|string $state): string => static::getStatusLabel($state))
-                            ->color(fn (CollectionStatus|string $state): string => static::getStatusColor($state)),
-                        TextEntry::make('confirmation_status')
-                            ->label('Confirmación')
-                            ->badge()
-                            ->formatStateUsing(fn (CollectionConfirmationStatus|string $state): string => static::getConfirmationLabel($state))
-                            ->color(fn (CollectionConfirmationStatus|string $state): string => static::getConfirmationColor($state)),
-                        TextEntry::make('submitted_by_owner')
-                            ->label('Enviado por socio')
-                            ->formatStateUsing(fn (bool|int|string $state): string => (bool) $state ? 'Sí' : 'No'),
-                        TextEntry::make('reference')
-                            ->label('Referencia')
-                            ->placeholder('-'),
-                        TextEntry::make('rejection_reason')
-                            ->label('Motivo de rechazo')
-                            ->placeholder('-')
-                            ->columnSpanFull(),
-                        TextEntry::make('notes')
-                            ->label('Notas')
-                            ->placeholder('-')
-                            ->columnSpanFull(),
+                        Group::make()
+                            ->columnSpan(['default' => 1, 'xl' => 2])
+                            ->schema([
+                                Section::make('Información de la recaudación')
+                                    ->description('Datos registrados de la recaudación.')
+                                    ->columns(['default' => 1, 'md' => 2])
+                                    ->schema([
+                                        TextEntry::make('propietario.nombre_completo')
+                                            ->label('Propietario')
+                                            ->placeholder('-'),
+                                        TextEntry::make('collection_date')
+                                            ->label('Fecha de pago')
+                                            ->date('d/m/Y')
+                                            ->placeholder('-'),
+                                        TextEntry::make('collection_method')
+                                            ->label('Método de pago')
+                                            ->formatStateUsing(fn (CollectionMethod|string $state): string => $state instanceof CollectionMethod ? $state->getLabel() : CollectionMethod::from($state)->getLabel())
+                                            ->placeholder('-'),
+                                        TextEntry::make('reference')
+                                            ->label('Referencia')
+                                            ->placeholder('Sin referencia'),
+                                        TextEntry::make('confirmation_status')
+                                            ->label('Confirmación')
+                                            ->badge()
+                                            ->formatStateUsing(fn (CollectionConfirmationStatus|string $state): string => static::getConfirmationLabel($state))
+                                            ->color(fn (CollectionConfirmationStatus|string $state): string => static::getConfirmationColor($state)),
+                                        TextEntry::make('submitted_by_owner')
+                                            ->label('Enviado por socio')
+                                            ->formatStateUsing(fn (bool|int|string $state): string => (bool) $state ? 'Sí' : 'No'),
+                                        TextEntry::make('rejection_reason')
+                                            ->label('Motivo de rechazo')
+                                            ->placeholder('-')
+                                            ->visible(fn (Collection $record): bool => filled($record->rejection_reason))
+                                            ->columnSpanFull(),
+                                        TextEntry::make('notes')
+                                            ->label('Notas')
+                                            ->placeholder('Sin notas registradas')
+                                            ->columnSpanFull(),
+                                    ]),
+                                Livewire::make(DocumentManager::class, fn (Collection $record): array => [
+                                    'entity' => $record,
+                                    'moduleKey' => DocumentService::moduleFor($record::class),
+                                    'required' => false,
+                                    'readOnly' => false,
+                                    'embedded' => true,
+                                    'heading' => 'Documentos y comprobantes',
+                                    'description' => 'PDF, JPG, PNG o WEBP · Máximo 10 MB por archivo.',
+                                    'variant' => 'collection',
+                                ])->key('collection-documents')->columnSpanFull(),
+                            ]),
+                        Group::make()
+                            ->columnSpan(['default' => 1, 'xl' => 1])
+                            ->schema(static::ownerContextSchema()),
                     ]),
             ]);
+    }
+
+    /** @return array<int, Section> */
+    protected static function ownerContextSchema(): array
+    {
+        return [
+            Section::make('Estado de cuenta del propietario')
+                ->description(fn (Get $get, ?Collection $record): string => static::ownerLabel($get('propietario_id'), $record))
+                ->columns(1)
+                ->schema([
+                    TextEntry::make('owner_pending')
+                        ->label('Saldo pendiente actual')
+                        ->state(fn (Get $get, ?Collection $record): string => static::ownerMoney($get('propietario_id'), $record, 'pending_balance'))
+                        ->weight('bold')
+                        ->size('lg')
+                        ->extraAttributes(['class' => 'lf-amount-display'])
+                        ->color(fn (Get $get, ?Collection $record): string => static::ownerAmount($get('propietario_id'), $record, 'pending_balance') > 0 ? 'warning' : 'success')
+                        ->placeholder('-'),
+                    TextEntry::make('owner_overdue')
+                        ->label('Cobros vencidos')
+                        ->state(fn (Get $get, ?Collection $record): string => static::ownerMoney($get('propietario_id'), $record, 'overdue'))
+                        ->inlineLabel()
+                        ->placeholder('-'),
+                    TextEntry::make('owner_upcoming')
+                        ->label('Por vencer')
+                        ->state(fn (Get $get, ?Collection $record): string => static::ownerMoney($get('propietario_id'), $record, 'upcoming'))
+                        ->inlineLabel()
+                        ->placeholder('-'),
+                    TextEntry::make('owner_credit')
+                        ->label('Crédito disponible')
+                        ->state(fn (Get $get, ?Collection $record): string => static::ownerMoney($get('propietario_id'), $record, 'credit_balance'))
+                        ->inlineLabel()
+                        ->placeholder('-'),
+                    TextEntry::make('owner_account_hint')
+                        ->hiddenLabel()
+                        ->state('Gastos comunes, sin aportes por acciones.')
+                        ->color('gray'),
+                ]),
+            Section::make('Aplicación del pago')
+                ->columns(1)
+                ->schema([
+                    TextEntry::make('application_received')
+                        ->label('Recibido')
+                        ->state(fn (Get $get, ?Collection $record): string => static::money(static::resolveAmount($get('amount'), $record)))
+                        ->inlineLabel()
+                        ->weight('bold'),
+                    TextEntry::make('application_applied')
+                        ->label('Aplicado a cobros')
+                        ->state(fn (?Collection $record): string => static::money((float) ($record?->applied_amount ?? 0)))
+                        ->inlineLabel()
+                        ->color('success'),
+                    TextEntry::make('application_unapplied')
+                        ->label('Sin aplicar')
+                        ->state(fn (Get $get, ?Collection $record): string => static::money(static::resolveUnapplied($get('amount'), $record)))
+                        ->inlineLabel()
+                        ->color(fn (Get $get, ?Collection $record): string => static::resolveUnapplied($get('amount'), $record) > 0 ? 'warning' : 'success'),
+                    View::make('filament.admin.collections.application-progress')
+                        ->viewData(fn (Get $get, ?Collection $record): array => static::applicationProgressData($get, $record)),
+                    TextEntry::make('status')
+                        ->label('Estado')
+                        ->badge()
+                        ->formatStateUsing(fn (CollectionStatus|string|null $state): string => $state ? static::getStatusLabel($state) : 'Sin registrar')
+                        ->color(fn (CollectionStatus|string|null $state): string => $state ? static::getStatusColor($state) : 'gray')
+                        ->default(null),
+                    TextEntry::make('application_hint')
+                        ->hiddenLabel()
+                        ->state('Registrar un pago no implica asignarlo automáticamente a cobros. El saldo pendiente solo cambia según las aplicaciones realizadas y las reglas del sistema.')
+                        ->color('gray'),
+                ]),
+            Section::make('Confirmación y respaldo')
+                ->schema([
+                    TextEntry::make('confirmation_hint')
+                        ->hiddenLabel()
+                        ->state('Adjunta los comprobantes correspondientes. La confirmación del pago y su aplicación son estados independientes.')
+                        ->color('gray'),
+                ])
+                ->compact(),
+        ];
+    }
+
+    protected static function metricsSection(): Grid
+    {
+        return Grid::make(['default' => 1, 'md' => 3])
+            ->columnSpanFull()
+            ->schema([
+                Section::make()
+                    ->compact()
+                    ->schema([
+                        TextEntry::make('metric_amount')
+                            ->label('Monto recibido')
+                            ->state(fn (Collection $record): string => static::money((float) $record->amount))
+                            ->weight('bold')
+                            ->size('lg')
+                            ->extraAttributes(['class' => 'lf-amount-display']),
+                    ]),
+                Section::make()
+                    ->compact()
+                    ->schema([
+                        TextEntry::make('metric_applied')
+                            ->label('Monto aplicado')
+                            ->state(fn (Collection $record): string => static::money((float) $record->applied_amount))
+                            ->weight('bold')
+                            ->size('lg')
+                            ->extraAttributes(['class' => 'lf-amount-display'])
+                            ->color('success'),
+                    ]),
+                Section::make()
+                    ->compact()
+                    ->schema([
+                        TextEntry::make('metric_unapplied')
+                            ->label('Disponible sin aplicar')
+                            ->state(fn (Collection $record): string => static::money((float) $record->unapplied_amount))
+                            ->weight('bold')
+                            ->size('lg')
+                            ->extraAttributes(['class' => 'lf-amount-display'])
+                            ->color(fn (Collection $record): string => (float) $record->unapplied_amount > 0 ? 'warning' : 'success'),
+                    ]),
+            ]);
+    }
+
+    protected static function resolveAmount(mixed $amount, ?Collection $record): float
+    {
+        $normalized = ChileanNumber::normalize($amount);
+        if (is_numeric($normalized)) {
+            return round((float) $normalized, 2);
+        }
+
+        return round((float) ($record?->amount ?? 0), 2);
+    }
+
+    protected static function resolveUnapplied(mixed $amount, ?Collection $record): float
+    {
+        if ($record) {
+            return round((float) $record->unapplied_amount, 2);
+        }
+
+        return static::resolveAmount($amount, null);
+    }
+
+    /**
+     * @return array{percent: int, label: string}
+     */
+    protected static function applicationProgressData(mixed $get, ?Collection $record): array
+    {
+        $amount = static::resolveAmount($get('amount'), $record);
+        $applied = $record ? round((float) $record->applied_amount, 2) : 0.0;
+        $percent = $amount > 0 ? (int) min(100, round(($applied / $amount) * 100)) : 0;
+
+        return [
+            'percent' => $percent,
+            'label' => $percent.'% aplicado',
+        ];
+    }
+
+    protected static function money(float $amount): string
+    {
+        return '$'.number_format($amount, 0, ',', '.');
+    }
+
+    protected static function ownerLabel(mixed $ownerId, ?Collection $record): string
+    {
+        $owner = static::resolveOwner($ownerId, $record);
+
+        return $owner
+            ? $owner->nombre_completo.' · Resumen actual'
+            : 'Selecciona un propietario para consultar su saldo.';
+    }
+
+    protected static function ownerMoney(mixed $ownerId, ?Collection $record, string $key): string
+    {
+        $owner = static::resolveOwner($ownerId, $record);
+        if (! $owner) {
+            return '-';
+        }
+
+        return static::money(static::ownerAmount($ownerId, $record, $key));
+    }
+
+    protected static function ownerAmount(mixed $ownerId, ?Collection $record, string $key): float
+    {
+        $owner = static::resolveOwner($ownerId, $record);
+        if (! $owner) {
+            return 0.0;
+        }
+
+        $summary = static::ownerSummary($owner);
+
+        return round((float) ($summary[$key] ?? 0), 2);
+    }
+
+    /** @return array<string, float> */
+    protected static function ownerSummary(Propietario $owner): array
+    {
+        static $cache = [];
+        $id = $owner->getKey();
+        if (! isset($cache[$id])) {
+            $account = app(AdminOwnerStatementService::class)->generate($owner);
+            $balance = $account['summary'] ?? [];
+            $cache[$id] = [
+                'pending_balance' => round((float) ($balance['pending_balance'] ?? 0), 2),
+                'credit_balance' => round((float) ($balance['credit_balance'] ?? 0), 2),
+                'overdue' => round((float) ($account['overdue'] ?? 0), 2),
+                'upcoming' => round((float) ($account['upcoming'] ?? 0), 2),
+            ];
+        }
+
+        return $cache[$id];
+    }
+
+    protected static function resolveOwner(mixed $ownerId, ?Collection $record): ?Propietario
+    {
+        $id = is_numeric($ownerId) ? (int) $ownerId : null;
+        $id ??= $record?->propietario_id ? (int) $record->propietario_id : null;
+
+        if (! $id) {
+            return null;
+        }
+
+        static $owners = [];
+        if (! array_key_exists($id, $owners)) {
+            $owners[$id] = Propietario::query()->find($id);
+        }
+
+        return $owners[$id];
     }
 
     public static function table(Table $table): Table
@@ -679,10 +935,61 @@ class CollectionResource extends Resource
         ];
     }
 
-    protected static function canApplyCollection(Collection $payment): bool
+    public static function canApplyCollection(Collection $payment): bool
     {
         return $payment->confirmation_status === CollectionConfirmationStatus::Confirmed
             && in_array($payment->status, [CollectionStatus::PendingApplication, CollectionStatus::PartiallyApplied], true);
+    }
+
+    public static function manualApplyAction(string $name = 'apply_manually'): Action
+    {
+        return Action::make($name)
+            ->label('Aplicar manualmente')
+            ->icon('heroicon-o-pencil-square')
+            ->color('primary')
+            ->visible(fn (Collection $record): bool => static::canApplyCollection($record))
+            ->modalHeading('Aplicar pago manualmente')
+            ->modalDescription(fn (Collection $record): string => 'Saldo disponible para aplicar: $'.number_format((float) $record->unapplied_amount, 0, ',', '.'))
+            ->modalSubmitActionLabel('Aplicar manualmente')
+            ->form([
+                Repeater::make('allocations')
+                    ->label('Asignaciones')
+                    ->defaultItems(1)
+                    ->minItems(1)
+                    ->schema([
+                        Select::make('charge_id')
+                            ->label('Cobro')
+                            ->required()
+                            ->searchable()
+                            ->disableOptionsWhenSelectedInSiblingRepeaterItems()
+                            ->options(fn (Collection $record): array => static::getAvailableChargeOptions($record))
+                            ->helperText('Solo se muestran cobros impagos del mismo propietario.'),
+                        ChileanNumberInput::make('amount')
+                            ->label('Monto a aplicar')
+                            ->required()
+                            ->minValue(0.01)
+                            ->prefix('$')
+                            ->validationMessages([
+                                'required' => 'Debe ingresar el monto a aplicar.',
+                                'min' => 'El monto debe ser mayor a 0.',
+                            ]),
+                    ])
+                    ->validationMessages([
+                        'min' => 'Debe ingresar al menos una asignación.',
+                    ]),
+            ])
+            ->action(function (Collection $record, array $data): void {
+                try {
+                    $allocationCount = static::applyManually($record, $data['allocations'] ?? []);
+                    Notification::make()->title('Recaudación aplicada manualmente')->body("Se generaron {$allocationCount} asignaciones.")->success()->send();
+                } catch (ValidationException $exception) {
+                    throw $exception;
+                } catch (DomainException $exception) {
+                    Notification::make()->title('No se pudo aplicar manualmente')->body($exception->getMessage())->danger()->send();
+                } catch (\Throwable $exception) {
+                    Notification::make()->title('Error inesperado al aplicar manualmente')->body($exception->getMessage())->danger()->send();
+                }
+            });
     }
 
     /**
@@ -712,7 +1019,7 @@ class CollectionResource extends Resource
             ->all();
     }
 
-    protected static function buildAutomaticPreviewDescription(Collection $payment): string
+    public static function buildAutomaticPreviewDescription(Collection $payment): string
     {
         $preview = app(CollectionApplicationService::class)->previewAutomaticAllocation($payment);
 

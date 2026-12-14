@@ -10,12 +10,14 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\HtmlString;
 
 class AllocationsRelationManager extends RelationManager
 {
     protected static string $relationship = 'allocations';
 
-    protected static ?string $title = 'Asignaciones del pago';
+    protected static ?string $title = 'Asignaciones realizadas para este pago';
 
     protected static ?string $recordTitleAttribute = 'id';
 
@@ -28,16 +30,17 @@ class AllocationsRelationManager extends RelationManager
                     ->formatStateUsing(fn ($state): string => $state ? '#'.$state : '-')
                     ->sortable(),
                 TextColumn::make('charge.description')
-                    ->label('Descripción cobro')
+                    ->label('Descripción')
                     ->state(fn (CollectionAllocation $record): string => $record->charge?->description ?? "Cobro #{$record->partner_charge_id}")
                     ->wrap(),
+                TextColumn::make('allocated_at')
+                    ->label('Fecha de asignación')
+                    ->dateTime('d/m/Y H:i')
+                    ->sortable(),
                 TextColumn::make('amount')
                     ->label('Monto asignado')
                     ->money('CLP', locale: 'es_CL')
-                    ->sortable(),
-                TextColumn::make('allocated_at')
-                    ->label('Asignado el')
-                    ->dateTime('d/m/Y H:i')
+                    ->alignEnd()
                     ->sortable(),
             ])
             ->recordActions([
@@ -73,25 +76,13 @@ class AllocationsRelationManager extends RelationManager
             ])
             ->defaultSort('allocated_at', 'desc')
             ->heading('Asignaciones realizadas para este pago')
-            ->description('Detalle de cobros que recibieron aplicación desde este pago.')
-            ->emptyStateHeading('Sin asignaciones')
-            ->emptyStateDescription('Este pago aún no tiene asignaciones aplicadas.')
+            ->description('Cobros que recibieron una aplicación de esta recaudación.')
+            ->emptyState(fn (): Htmlable => new HtmlString(
+                '<div class="fi-ta-empty-state" role="status">'
+                .'<div class="fi-ta-empty-state-content" style="align-items:flex-end; text-align:right; width:100%;">'
+                .'<p class="fi-ta-empty-state-description" style="text-align:right; width:100%;">No hay asignaciones registradas. El pago permanece sin aplicar.</p>'
+                .'</div></div>'
+            ))
             ->paginated([10, 25, 50]);
-    }
-
-    protected function getHeaderActions(): array
-    {
-        return [
-            Action::make('summary')
-                ->label('Resumen')
-                ->disabled()
-                ->color('gray')
-                ->tooltip(fn (): string => sprintf(
-                    'Total: %s | Aplicado: %s | No aplicado: %s',
-                    '$'.number_format((float) $this->ownerRecord->amount, 0, ',', '.'),
-                    '$'.number_format((float) $this->ownerRecord->applied_amount, 0, ',', '.'),
-                    '$'.number_format((float) $this->ownerRecord->unapplied_amount, 0, ',', '.'),
-                )),
-        ];
     }
 }
