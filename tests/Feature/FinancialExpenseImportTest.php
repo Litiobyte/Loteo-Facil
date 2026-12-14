@@ -6,7 +6,9 @@ use App\Domain\Accounting\Services\MonthlyClosingService;
 use App\Domain\Balances\Services\PartnerBalanceService;
 use App\Domain\Charges\Enums\ChargeStatus;
 use App\Domain\Collections\Services\CollectionApplicationService;
+use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ChargeGenerationService;
+use App\Domain\Expenses\Services\ExpenseDistributionReversalService;
 use App\Domain\Imports\Services\FinancialExpenseImportService;
 use App\Domain\Imports\Services\FinancialImportService;
 use App\Domain\Imports\Services\HistoricalOpeningService;
@@ -577,6 +579,68 @@ class FinancialExpenseImportTest extends TestCase
         app(MonthlyClosingService::class)->closePeriod(2020, 2);
         $this->expectException(DomainException::class);
         app(FinancialExpenseImportService::class)->distributeRegisteredExpense($expense, $this->actor, true);
+    }
+
+    public function test_distribution_reversal_cycle_keeps_evidence_valid_and_allows_redistribution(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $expense = Expense::query()->firstOrFail();
+
+        $distribute = fn () => app(FinancialExpenseImportService::class)->distributeRegisteredExpense($expense, $this->actor, true);
+        $reverse = fn () => app(ExpenseDistributionReversalService::class)->reverseDistribution($expense, $this->actor->id, true);
+
+        $distribute();
+        $this->assertSame(ExpenseStatus::Distributed, $expense->fresh()->status);
+        $firstChargeId = $expense->charges()->firstOrFail()->id;
+
+        $reverse();
+        $this->assertSame(ExpenseStatus::Registered, $expense->fresh()->status);
+        $this->assertDatabaseMissing('partner_charges', ['id' => $firstChargeId]);
+        $this->assertSame(0, HistoricalExternalIdentity::query()->where('movement_type', 'expense_charge')->count());
+        $evidence = json_decode((string) $expense->fresh()->notes, true);
+        $this->assertIsArray($evidence);
+        $this->assertSame('register_only', $evidence['mode']);
+        $this->assertCount(1, $evidence['reversal_audit']);
+        $this->assertStringContainsString('Corrección histórica auditada', $evidence['reversal_audit'][0]);
+
+        $distribute();
+        $this->assertSame(ExpenseStatus::Distributed, $expense->fresh()->status);
+        $this->assertSame(1, $expense->fresh()->charges()->count());
+        $this->assertNotSame($firstChargeId, $expense->charges()->firstOrFail()->id);
+        $this->assertSame(1, HistoricalExternalIdentity::query()->where('movement_type', 'expense_charge')->count());
+
+        $reverse();
+        $evidence = json_decode((string) $expense->fresh()->notes, true);
+        $this->assertIsArray($evidence);
+        $this->assertCount(2, $evidence['reversal_audit']);
+
+        $distribute();
+        $this->assertSame(ExpenseStatus::Distributed, $expense->fresh()->status);
+        $this->assertSame(1, $expense->fresh()->charges()->count());
+        $this->assertTrue($expense->fresh()->historical_distribution_blocked);
+    }
+
+    public function test_legacy_concatenated_audit_notes_are_tolerated_and_healed(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $expense = Expense::query()->firstOrFail();
+        Expense::query()->whereKey($expense->id)->update([
+            'notes' => $expense->notes."\nCorrección histórica auditada el 2026-12-11 18:50:53 por usuario 1; cobros retirados: 1, 2, 3.",
+        ]);
+        $expense->refresh();
+        $this->assertNull(json_decode((string) $expense->notes, true));
+
+        app(FinancialExpenseImportService::class)->distributeRegisteredExpense($expense, $this->actor, true);
+
+        $notes = json_decode((string) $expense->fresh()->notes, true);
+        $this->assertIsArray($notes);
+        $this->assertSame('register_only', $notes['mode']);
+        $this->assertArrayHasKey('subsequent_distribution', $notes);
+        $this->assertSame(1, $expense->fresh()->charges()->count());
     }
 
     public function test_ui_distribute_action_uses_authorized_path_for_blocked_expense(): void

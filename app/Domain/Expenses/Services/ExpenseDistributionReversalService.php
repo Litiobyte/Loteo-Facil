@@ -98,16 +98,41 @@ class ExpenseDistributionReversalService
                     ? '; identidades históricas retiradas: '.$historicalChargeIdentities->pluck('id')->implode(', ')
                     : '').'.';
 
+            // Para notas JSON (evidencia de importación) la auditoría va dentro del documento;
+            // concatenar texto plano rompería la evidencia que exige la distribución histórica.
+            $evidence = json_decode((string) ($lockedExpense->notes ?? ''), true);
+            $notes = is_array($evidence)
+                ? json_encode($this->appendReversalAudit($evidence, $audit), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
+                : trim((string) ($lockedExpense->notes ?? '')."\n".$audit);
+
             // La transición inversa solo se permite aquí, después de validar y retirar todos los cobros.
             Expense::query()->whereKey($lockedExpense->id)->update([
                 'status' => ExpenseStatus::Registered,
                 'distributed_at' => null,
-                'notes' => trim(($lockedExpense->notes ?? '')."\n".$audit),
+                'notes' => $notes,
                 'updated_at' => now(),
             ]);
         }, 3);
 
         $expense->refresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $evidence
+     * @return array<string, mixed>
+     */
+    private function appendReversalAudit(array $evidence, string $audit): array
+    {
+        $existing = $evidence['reversal_audit'] ?? null;
+        $audits = match (true) {
+            is_array($existing) => $existing,
+            is_string($existing) && $existing !== '' => [$existing],
+            default => [],
+        };
+        $audits[] = $audit;
+        $evidence['reversal_audit'] = $audits;
+
+        return $evidence;
     }
 
     private function assertNotHistorical(Model $model): void

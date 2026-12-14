@@ -187,10 +187,13 @@ class ExpenseDistributionReversalTest extends TestCase
         $this->assertSame(0, $fresh->charges()->count());
         $this->assertModelExists($expenseIdentity);
         $chargeIdentities->each(fn ($identity) => $this->assertModelMissing($identity));
-        $this->assertStringContainsString('Corrección histórica auditada', $fresh->notes);
-        $this->assertStringContainsString('cobros retirados: '.$charges->pluck('id')->implode(', '), $fresh->notes);
-        $this->assertStringContainsString('identidades históricas retiradas: '.$chargeIdentities->pluck('id')->implode(', '), $fresh->notes);
-        $this->assertStringContainsString('{"evidence_status":"documented"}', $fresh->notes);
+        $evidence = json_decode((string) $fresh->notes, true);
+        $this->assertIsArray($evidence);
+        $this->assertSame('documented', $evidence['evidence_status']);
+        $this->assertCount(1, $evidence['reversal_audit']);
+        $this->assertStringContainsString('Corrección histórica auditada', $evidence['reversal_audit'][0]);
+        $this->assertStringContainsString('cobros retirados: '.$charges->pluck('id')->implode(', '), $evidence['reversal_audit'][0]);
+        $this->assertStringContainsString('identidades históricas retiradas: '.$chargeIdentities->pluck('id')->implode(', '), $evidence['reversal_audit'][0]);
     }
 
     public function test_force_reversal_still_rejects_paid_charges_and_keeps_data_intact(): void

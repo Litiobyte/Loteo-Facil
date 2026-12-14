@@ -236,7 +236,7 @@ class FinancialExpenseImportService
                 || ($current->due_date ?? $current->expense_date)->toDateString() !== $chargeDate) {
                 throw new DomainException('Las fechas cambiaron; vuelva a confirmar la distribución.');
             }
-            $evidence = json_decode((string) $current->notes, true);
+            $evidence = $this->evidenceFromNotes($current->notes);
             if (! $current->historical_distribution_blocked || $current->status !== ExpenseStatus::Registered
                 || ! is_array($evidence) || ($evidence['from_import'] ?? false) !== true
                 || ($evidence['mode'] ?? null) !== 'register_only' || empty($evidence['source']) || empty($evidence['external_id'])
@@ -278,10 +278,10 @@ class FinancialExpenseImportService
         if (! $expense) {
             throw new DomainException('Identidad externa con vínculo inexistente; requiere revisión manual.');
         }
-        $evidence = json_decode((string) $expense->notes, true);
+        $evidence = $this->evidenceFromNotes($expense->notes);
         $subsequentDistribution = is_array($evidence) ? ($evidence['subsequent_distribution'] ?? null) : null;
         if (is_array($evidence)) {
-            unset($evidence['subsequent_distribution']);
+            unset($evidence['subsequent_distribution'], $evidence['reversal_audit']);
         }
         if ($evidence !== $this->evidence($data)
             || $expense->title !== $data['title']
@@ -325,6 +325,32 @@ class FinancialExpenseImportService
                 throw new DomainException('Los cobros de la identidad cambiaron; requiere revisión manual.');
             }
         }
+    }
+
+    /**
+     * Decodifica la evidencia JSON guardada en las notas del gasto. Tolera auditorías
+     * heredadas concatenadas como texto plano después del documento JSON; si no hay
+     * documento JSON legible devuelve null.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function evidenceFromNotes(?string $notes): ?array
+    {
+        $notes = (string) $notes;
+        $decoded = json_decode($notes, true);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+        $end = strrpos($notes, '}');
+        while ($end !== false) {
+            $decoded = json_decode(substr($notes, 0, $end + 1), true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+            $end = strrpos(substr($notes, 0, $end), '}');
+        }
+
+        return null;
     }
 
     private function evidence(array $data): array
