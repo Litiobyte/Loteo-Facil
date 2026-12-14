@@ -71,36 +71,51 @@
                 </form>
             @endcan
 
-            <div class="grid gap-3" role="list" aria-label="Documentos disponibles">
+            <div class="lf-doc-list" role="list" aria-label="Documentos disponibles">
+                @if ($documents->isNotEmpty())
+                    <div class="lf-doc-list-head">
+                        <span>Archivos adjuntos</span>
+                        <span>{{ $documents->total() }} {{ $documents->total() === 1 ? 'documento' : 'documentos' }}</span>
+                    </div>
+                @endif
                 @forelse ($documents as $document)
                     <div wire:key="document-{{ $document->id }}" role="listitem" class="lf-doc-file">
-                        <span class="lf-doc-upload-icon" aria-hidden="true"><x-filament::icon icon="heroicon-o-document-text" class="h-6 w-6" /></span>
-                        <div class="min-w-0">
-                            <p class="truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $document->original_name }}</p>
-                            <p class="text-sm text-gray-500 dark:text-gray-400">{{ $document->type?->name }} · {{ number_format($document->file_size / 1024, 1, ',', '.') }} KB · {{ $document->created_at?->format('d/m/Y') }}</p>
+                        <span class="lf-doc-upload-icon lf-doc-file-icon" aria-hidden="true"><x-filament::icon icon="heroicon-o-document-text" class="h-5 w-5" /></span>
+                        <div class="lf-doc-file-main min-w-0">
+                            <p class="truncate text-sm font-medium text-gray-950 dark:text-white">{{ $document->original_name }}</p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">{{ $document->type?->name }} · {{ number_format($document->file_size / 1024, 1, ',', '.') }} KB · {{ $document->created_at?->format('d/m/Y') }}</p>
                         </div>
                         <div class="lf-doc-actions">
-                            <x-filament::badge color="gray">{{ $document->mime_type }}</x-filament::badge>
-                            <x-filament::button wire:click="previewDocument({{ $document->id }})" color="gray" outlined icon="heroicon-o-eye" size="sm">Vista previa</x-filament::button>
-                            <x-filament::button tag="a" href="{{ route('documents.file', [$document, 'download']) }}" color="gray" outlined icon="heroicon-o-arrow-down-tray" size="sm">Descargar</x-filament::button>
+                            <x-filament::icon-button wire:click="previewDocument({{ $document->id }})" color="gray" icon="heroicon-o-eye" size="sm" label="Vista previa" tooltip="Vista previa" />
+                            <x-filament::icon-button tag="a" href="{{ route('documents.file', [$document, 'download']) }}" color="gray" icon="heroicon-o-arrow-down-tray" size="sm" label="Descargar" tooltip="Descargar" />
+                            @can('update', $document)
+                                <x-filament::icon-button wire:click="startReplace({{ $document->id }})" color="gray" icon="heroicon-o-arrow-path" size="sm" label="Reemplazar" tooltip="Reemplazar" />
+                            @endcan
                             @can('delete', $document)
-                                <x-filament::button color="danger" outlined icon="heroicon-o-trash" size="sm" wire:click="remove({{ $document->id }})" wire:confirm="¿Quitar este documento?">Quitar</x-filament::button>
+                                <x-filament::icon-button color="danger" icon="heroicon-o-trash" size="sm" label="Quitar" tooltip="Quitar" wire:click="remove({{ $document->id }})" wire:confirm="¿Quitar este documento?" />
                             @endcan
                         </div>
-                        @can('update', $document)
-                            <form wire:submit="replace({{ $document->id }})" class="lf-doc-replace">
-                                <label class="grid gap-1 text-sm">
-                                    <span class="font-medium text-gray-950 dark:text-white">Archivo de reemplazo</span>
-                                    <x-filament::input.wrapper>
-                                        <x-filament::input type="file" wire:model="replacement" accept=".pdf,.jpg,.jpeg,.png,.webp" />
-                                    </x-filament::input.wrapper>
-                                </label>
-                                <x-filament::button type="submit" color="gray" icon="heroicon-o-arrow-path" size="sm" wire:loading.attr="disabled">Reemplazar</x-filament::button>
-                            </form>
-                        @endcan
+                        @if ($replacementDocumentId === $document->id)
+                            @can('update', $document)
+                                <form wire:submit="replace({{ $document->id }})" class="lf-doc-replace">
+                                    <label class="grid gap-1 text-sm min-w-0 flex-1">
+                                        <span class="font-medium text-gray-950 dark:text-white">Archivo de reemplazo</span>
+                                        <x-filament::input.wrapper>
+                                            <x-filament::input type="file" wire:model="replacement" accept=".pdf,.jpg,.jpeg,.png,.webp" />
+                                        </x-filament::input.wrapper>
+                                    </label>
+                                    <div class="flex items-center gap-2">
+                                        <x-filament::button type="submit" color="gray" size="sm" wire:loading.attr="disabled">Guardar</x-filament::button>
+                                        <x-filament::button type="button" color="gray" outlined size="sm" wire:click="$set('replacementDocumentId', null)">Cancelar</x-filament::button>
+                                    </div>
+                                </form>
+                            @endcan
+                        @endif
                     </div>
                 @empty
-                    <p class="text-sm text-gray-500 dark:text-gray-400">No hay documentos disponibles.</p>
+                    <div class="lf-doc-empty">
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Todavía no hay documentos adjuntos.</p>
+                    </div>
                 @endforelse
             </div>
             {{ $documents->links() }}
@@ -118,29 +133,39 @@
     .lf-doc { min-width: 0; }
     .lf-doc .lf-doc-upload {
         display: grid; justify-items: center; gap: .75rem; padding: 2rem 1rem; cursor: pointer;
-        border: 2px dashed var(--lf-border); border-radius: .875rem; background: var(--lf-surface-subtle); text-align: center;
+        border: 1px dashed var(--lf-border); border-radius: .75rem; background: transparent; text-align: center;
     }
-    .lf-doc .lf-doc-upload:focus-within { border-color: var(--lf-primary); outline: 2px solid var(--lf-primary); outline-offset: 3px; }
-    .lf-doc .lf-doc-upload.lf-doc-upload-dragover { border-color: var(--lf-primary); outline: 2px solid var(--lf-primary); outline-offset: 3px; background: color-mix(in srgb, var(--lf-primary) 8%, var(--lf-surface)); }
+    .lf-doc .lf-doc-upload:focus-within { border-color: var(--lf-primary); outline: 2px solid color-mix(in srgb, var(--lf-primary) 25%, transparent); outline-offset: 2px; }
+    .lf-doc .lf-doc-upload.lf-doc-upload-dragover { border-color: var(--lf-primary); background: color-mix(in srgb, var(--lf-primary) 5%, transparent); }
     .lf-doc .lf-doc-upload > .fi-input-wrp { width: min(100%, 30rem); text-align: left; }
     .lf-doc .lf-doc-upload-icon {
-        display: grid; place-items: center; width: 3.5rem; height: 3.5rem; flex-shrink: 0;
-        border-radius: .875rem; background: var(--lf-surface-subtle); color: var(--lf-primary);
+        display: grid; place-items: center; width: 3rem; height: 3rem; flex-shrink: 0;
+        border-radius: .75rem; background: color-mix(in srgb, var(--lf-primary) 8%, transparent); color: var(--lf-primary);
     }
-    .lf-doc .lf-doc-upload-icon > svg { width: 2rem; height: 2rem; }
+    .lf-doc .lf-doc-upload-icon > svg { width: 1.5rem; height: 1.5rem; }
+    .lf-doc .lf-doc-list { display: grid; gap: .5rem; }
+    .lf-doc .lf-doc-list-head { display:flex; justify-content:space-between; gap:.75rem; font-size:.75rem; color: rgb(113 113 122); padding: 0 .25rem; }
     .lf-doc .lf-doc-file {
-        display: flex; flex-wrap: wrap; align-items: center; gap: .875rem;
-        padding: 1rem; border: 1px solid var(--lf-border); border-radius: .75rem; background: var(--lf-surface-subtle);
+        display: flex; flex-wrap: wrap; align-items: center; gap: .75rem;
+        padding: .75rem .25rem; border-bottom: 1px solid var(--lf-border); border-radius: 0; background: transparent;
     }
-    .lf-doc .lf-doc-file > div { flex: 1 1 12rem; min-width: 0; }
-    .lf-doc .lf-doc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+    .lf-doc .lf-doc-file:last-child { border-bottom: 0; }
+    .lf-doc .lf-doc-file-main { flex: 1 1 12rem; min-width: 0; }
+    .lf-doc .lf-doc-file-icon { width: 2.5rem; height: 2.5rem; border-radius: .625rem; }
+    .lf-doc .lf-doc-file-icon > svg { width: 1.25rem; height: 1.25rem; }
+    .lf-doc .lf-doc-actions { display: flex; align-items: center; gap: .125rem; margin-left: auto; }
+    .lf-doc .lf-doc-actions .fi-icon-btn { color: rgb(82 82 91); }
+    .lf-doc .lf-doc-actions .fi-icon-btn:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
     .lf-doc .lf-doc-replace {
         display: flex; flex-wrap: wrap; align-items: end; gap: .75rem;
-        flex-basis: 100%; padding-top: .5rem; border-top: 1px dashed var(--lf-border);
+        flex-basis: 100%; padding-top: .75rem; margin-top: .25rem; border-top: 1px dashed var(--lf-border);
     }
-    .dark .lf-doc .lf-doc-upload { border-color: rgb(255 255 255 / 12%); background: rgb(255 255 255 / 4%); }
-    .dark .lf-doc .lf-doc-file { border-color: rgb(255 255 255 / 12%); background: rgb(255 255 255 / 4%); }
+    .lf-doc .lf-doc-empty { padding: .875rem 1rem; border: 1px dashed var(--lf-border); border-radius: .75rem; }
+    .dark .lf-doc .lf-doc-upload { border-color: rgb(255 255 255 / 14%); }
+    .dark .lf-doc .lf-doc-file { border-color: rgb(255 255 255 / 10%); }
     .dark .lf-doc .lf-doc-upload-icon { background: rgb(255 255 255 / 6%); color: var(--color-primary-400); }
+    .dark .lf-doc .lf-doc-list-head, .dark .lf-doc .lf-doc-actions .fi-icon-btn { color: rgb(161 161 170); }
+    .dark .lf-doc .lf-doc-empty { border-color: rgb(255 255 255 / 14%); }
 </style>
 
 @script

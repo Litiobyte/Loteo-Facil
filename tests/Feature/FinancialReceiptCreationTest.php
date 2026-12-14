@@ -92,14 +92,17 @@ class FinancialReceiptCreationTest extends TestCase
         $type = $this->receiptType();
         $owner = Propietario::factory()->create();
 
-        Livewire::test(CreateCollection::class)->fillForm([
-            'propietario_id' => $owner->id,
-            'amount' => 1000,
-            'collection_date' => today()->toDateString(),
-            'collection_method' => 'transferencia',
-            'receipt' => UploadedFile::fake()->createWithContent('pago.pdf', "%PDF-1.4\nfile"),
-            'document_type_id' => $type->id,
-        ])->call('create')->assertHasNoFormErrors();
+        Livewire::test(CreateCollection::class)
+            ->fillForm([
+                'propietario_id' => $owner->id,
+                'amount' => 1000,
+                'collection_date' => today()->toDateString(),
+                'collection_method' => 'transferencia',
+            ])
+            ->set('collectionFiles', [UploadedFile::fake()->createWithContent('pago.pdf', "%PDF-1.4\nfile")])
+            ->set('collectionFileTypes', [$type->id])
+            ->call('create')
+            ->assertHasNoFormErrors();
 
         $this->assertReceiptLinkedTo(Collection::query()->sole());
     }
@@ -178,14 +181,18 @@ class FinancialReceiptCreationTest extends TestCase
         $owner = Propietario::factory()->create();
         $this->mock(DocumentService::class)->shouldReceive('upload')->once()->andThrow(new \RuntimeException('Storage unavailable'));
 
-        Livewire::test(CreateCollection::class)->fillForm([
-            'propietario_id' => $owner->id,
-            'amount' => 1000,
-            'collection_date' => today()->toDateString(),
-            'collection_method' => 'transferencia',
-            'receipt' => UploadedFile::fake()->createWithContent('pago.pdf', "%PDF-1.4\nfile"),
-            'document_type_id' => $type->id,
-        ])->call('create')->assertHasNoFormErrors()->assertNotified('Registro guardado; comprobante pendiente');
+        Livewire::test(CreateCollection::class)
+            ->fillForm([
+                'propietario_id' => $owner->id,
+                'amount' => 1000,
+                'collection_date' => today()->toDateString(),
+                'collection_method' => 'transferencia',
+            ])
+            ->set('collectionFiles', [UploadedFile::fake()->createWithContent('pago.pdf', "%PDF-1.4\nfile")])
+            ->set('collectionFileTypes', [$type->id])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertNotified('Recaudación guardada; documentos pendientes');
 
         $this->assertDatabaseCount('collections', 1);
         $this->assertDatabaseCount('documents', 0);
@@ -230,9 +237,9 @@ class FinancialReceiptCreationTest extends TestCase
     {
         $admin = auth()->user();
         $component = Livewire::test(CreateCollection::class)
-            ->fillForm(['receipt' => UploadedFile::fake()->createWithContent('comprobante.pdf', "%PDF-1.4\nfile")])
-            ->assertSee('Vista previa del comprobante PDF');
-        $file = FinancialReceipt::previewFile($component->get('data.receipt'));
+            ->set('collectionFiles', [UploadedFile::fake()->createWithContent('comprobante.pdf', "%PDF-1.4\nfile")]);
+
+        $file = FinancialReceipt::previewFile($component->get('collectionFiles')[0] ?? null);
         $this->assertNotNull($file);
         $url = URL::temporarySignedRoute('financial-receipts.preview', now()->addMinutes(15), [
             'filename' => $file->getFilename(), 'user' => $admin->id,
