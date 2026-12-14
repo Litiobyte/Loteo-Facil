@@ -24,7 +24,7 @@ class ImportFileDownloads
             ? ['rut' => '12.345.678-5', 'nombre' => 'Ana', 'apellido' => 'Pérez', 'email' => 'ana@example.cl', 'user_id' => '123 (vacío para crear la cuenta)', 'telefono' => '+56912345678', 'direccion' => 'Camino central 10', 'region_id' => 'Valparaíso', 'comuna_id' => 'Valparaíso', 'nacionalidad' => 'Chilena', 'profesion' => 'Profesora', 'estado_civil' => 'Soltero']
             : ['codigo' => 'LOTE-001', 'metros_cuadrados' => '5000', 'estado' => 'disponible', 'notas' => 'Ejemplo administrativo'];
         if ($type === 'shares') {
-            $example = ['rut' => '12.345.678-5', 'quantity' => '2', 'amount' => '1500000.00', 'reference_date' => today()->toDateString(), 'notes' => 'Saldo histórico consolidado'];
+            $example = ['rut' => '12.345.678-5', 'quantity' => '2', 'amount' => '1500000.00', 'estado' => 'activa', 'reference_date' => today()->toDateString(), 'notes' => 'Saldo histórico consolidado'];
         }
         $values = array_map(fn (string $field): string => $example[$field] ?? '', array_keys($this->definition->templateHeaders($type)));
         if ($format === 'csv') {

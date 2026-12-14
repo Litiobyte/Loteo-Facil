@@ -12,6 +12,7 @@ use Brick\Math\RoundingMode;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class ShareHoldingService
 {
@@ -51,12 +52,15 @@ class ShareHoldingService
             });
     }
 
-    public function initializeHistorical(Propietario $owner, string $quantity, ?string $date, string $key, string $reason, User $actor): ShareHolding
+    public function initializeHistorical(Propietario $owner, string $quantity, ?string $date, string $key, string $reason, User $actor, string $status = 'active'): ShareHolding
     {
-        return $this->operate('historical_opening', ['owner' => $owner->id, 'quantity' => $quantity, 'date' => $date], $key, $reason, $actor,
-            function (CommunitySetting $settings) use ($owner, $quantity, $date, $reason): ShareHolding {
+        return $this->operate('historical_opening', ['owner' => $owner->id, 'quantity' => $quantity, 'date' => $date, 'status' => $status], $key, $reason, $actor,
+            function (CommunitySetting $settings) use ($owner, $quantity, $date, $reason, $status): ShareHolding {
                 $this->validateQuantity($quantity, $settings, true);
-                Validator::make(['date' => $date], ['date' => ['nullable', 'date', 'before_or_equal:today']])->validate();
+                Validator::make(['date' => $date, 'status' => $status], [
+                    'date' => ['nullable', 'date', 'before_or_equal:today'],
+                    'status' => ['required', Rule::in(['active', 'inactive'])],
+                ])->validate();
                 if ($owner->shareHoldings()->exists()) {
                     throw new DomainException('Ya existen tenencias; deben conciliarse sin duplicar acciones.');
                 }
@@ -65,7 +69,7 @@ class ShareHoldingService
                 return ShareHolding::query()->create([
                     'propietario_id' => $owner->id, 'quantity' => $quantity,
                     'square_meters_per_share' => $settings->square_meters_per_share,
-                    'acquired_at' => $date, 'status' => 'active', 'notes' => $reason,
+                    'acquired_at' => $date, 'status' => $status, 'notes' => $reason,
                 ]);
             });
     }

@@ -4,6 +4,15 @@
 > Antes de trabajar en este módulo, leer este archivo y contrastar su estado con el código.
 > Después de cada bloque de trabajo, actualizarlo. La continuidad del proyecto depende de este archivo, no de la memoria de la conversación con la IA.
 
+### Estado activa/inactiva en importación de saldos de acciones — 2026-12-14
+
+- `ImportDefinition::fields('shares')` incorpora la columna `estado` (`activa` o `inactiva`, vacío = `activa`, insensible a mayúsculas; valores distintos se rechazan como error de fila). La plantilla CSV/XLSX y el mapeo del wizard la incluyen automáticamente; la corrección de filas la edita como campo más.
+- `ShareHoldingService::initializeHistorical` y `ShareContributionService::recordOpening` aceptan un parámetro opcional `status` (predeterminado `active`, retrocompatible con las llamadas existentes del recurso administrativo). El estado se valida con `Rule::in`, se persiste en la tenencia y queda auditado en el contexto del movimiento `historical_opening`.
+- `ShareOpeningImportService` valida la columna, la normaliza y la incluye en el request de idempotencia (`status` de dominio `active|inactive`): reimportar la misma fila con estado distinto produce error y exige revisión; con el mismo estado se omite. Las filas con aporte registran la apertura con aporte respetando el estado.
+- Compatibilidad con registros previos a esta columna: los requests almacenados sin `status` se interpretan como `active` al comparar (en `ShareOpeningImportService` y en `ShareContributionService::record`, este último solo cuando el request esperado tiene la clave, para no afectar `acquire`).
+- Las tenencias inactivas importadas siguen consumiendo el total autorizado y no participan del reparto, igual que las inactivas manuales.
+- Verificación SQLite: `ShareOpeningImportTest` **16 pruebas / 87 aserciones aprobadas** (incluye importación inactiva de ambas rutas, estado inválido, cambio de estado en reimportación y registros legados sin estado), regresión `ShareContributionTest|ParticipationFilamentTest|ShareContributionFilamentTest|ShareFinancialIntegrationTest|ShareFilamentTest|ShareAdministrationTest` **100 pruebas / 661 aserciones aprobadas**, y `ShareOpeningImportTest|ShareContributionTest` 50/50 tras Pint. `vendor/bin/pint --dirty` aprobado. Sin suite completa ni validación MySQL real en este bloque.
+
 ### Carga de archivos minimalista en el asistente compartido — 2026-12-07
 
 - `wizard.blade.php` oculta el control nativo y conserva la zona completa de clic/arrastre existente. Estado vacío con instrucciones y badge CSV/XLSX de 5 MB; estado cargado con documento confirmado, nombre, tamaño y papelera Filament roja. Estilos responsive y oscuros reutilizan las variables del importador.

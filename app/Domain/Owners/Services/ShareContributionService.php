@@ -22,12 +22,13 @@ class ShareContributionService
 {
     public function __construct(private readonly ShareHoldingService $holdings) {}
 
-    public function recordOpening(Propietario $owner, string $quantity, string $amount, ?string $date, ?string $notes, string $key, User $actor): ShareContribution
+    public function recordOpening(Propietario $owner, string $quantity, string $amount, ?string $date, ?string $notes, string $key, User $actor, string $status = 'active'): ShareContribution
     {
         abort_unless($actor->hasAnyRole(['admin', 'super_admin']), 403);
         $request = $this->validateRegistration($quantity, $amount, $date, $notes, false);
+        $request['status'] = $status;
 
-        return $this->record('opening', $owner, $request, $key, $actor, function () use ($owner, $request, $key, $actor): array {
+        return $this->record('opening', $owner, $request, $key, $actor, function () use ($owner, $request, $key, $actor, $status): array {
             if ($owner->shareContributions()->exists()) {
                 throw new DomainException('El saldo inicial debe registrarse antes de nuevas adquisiciones con aporte. Corrija el historial existente mediante ajustes auditados.');
             }
@@ -35,7 +36,7 @@ class ShareContributionService
             if ($holdings->isEmpty()) {
                 $holding = $this->holdings->initializeHistorical(
                     $owner, $request['quantity'], $request['date'], $this->movementKey($key),
-                    $request['notes'] ?? 'Saldo histórico consolidado', $actor
+                    $request['notes'] ?? 'Saldo histórico consolidado', $actor, $status
                 );
                 $holdings = collect([$holding]);
             } else {
@@ -186,6 +187,9 @@ class ShareContributionService
                 $existing = ShareContribution::query()->where('operation_key', $key)->first();
                 if ($existing) {
                     $storedRequest = $existing->context['request'];
+                    if (array_key_exists('status', $request)) {
+                        $storedRequest['status'] ??= 'active';
+                    }
                     $expected = $request;
                     ksort($storedRequest);
                     ksort($expected);

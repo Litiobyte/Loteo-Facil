@@ -16,6 +16,7 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ShareOpeningImportService
@@ -26,12 +27,14 @@ class ShareOpeningImportService
     public function inspect(array $data): array
     {
         $settings = CommunitySetting::current();
-        $errors = Validator::make($data, [
+        $estado = mb_strtolower(trim((string) ($data['estado'] ?? '')));
+        $errors = Validator::make([...$data, 'estado' => $estado], [
             'rut' => ['required', 'string', new ValidChileanRut],
             'quantity' => ['required', 'regex:/^\d{1,10}(\.\d{1,4})?$/', 'numeric', 'gte:0'],
             'amount' => ['nullable', 'regex:/^\d{1,13}(\.\d{1,2})?$/', 'numeric', 'gte:0'],
             'reference_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'estado' => ['nullable', Rule::in(['activa', 'inactiva'])],
         ])->errors()->all();
         $owner = Propietario::query()->where('rut', $data['rut'] ?? '')->first();
         if (! $owner) {
@@ -58,6 +61,7 @@ class ShareOpeningImportService
             $request = $this->request($data);
             if ($opening) {
                 $stored = $opening->context['request'];
+                $stored['status'] ??= 'active';
                 ksort($stored);
                 ksort($request);
                 $action = $stored === $request && isset($data['amount']) ? 'skip' : 'error';
@@ -66,9 +70,11 @@ class ShareOpeningImportService
                 }
             } elseif ($historical && ! isset($data['amount'])) {
                 $stored = $historical->context['request'];
+                $stored['status'] ??= 'active';
                 $same = BigDecimal::of($stored['quantity'])->isEqualTo($quantity)
                     && $stored['date'] === $request['date']
-                    && $stored['reason'] === ($request['notes'] ?? 'Saldo histórico importado');
+                    && $stored['reason'] === ($request['notes'] ?? 'Saldo histórico importado')
+                    && $stored['status'] === $request['status'];
                 $action = $same ? 'skip' : 'error';
                 if (! $same) {
                     $errors[] = 'El saldo histórico ya fue importado con otros datos.';
@@ -160,12 +166,12 @@ class ShareOpeningImportService
         if (isset($data['amount'])) {
             app(ShareContributionService::class)->recordOpening(
                 $owner, $data['quantity'], $data['amount'], $data['reference_date'] ?? null,
-                $data['notes'] ?? null, $this->key($owner), $actor
+                $data['notes'] ?? null, $this->key($owner), $actor, $this->status($data)
             );
         } else {
             app(ShareHoldingService::class)->initializeHistorical(
                 $owner, $data['quantity'], $data['reference_date'] ?? null,
-                $this->key($owner), $data['notes'] ?? 'Saldo histórico importado', $actor
+                $this->key($owner), $data['notes'] ?? 'Saldo histórico importado', $actor, $this->status($data)
             );
         }
     }
@@ -185,6 +191,13 @@ class ShareOpeningImportService
             'amount' => (string) BigDecimal::of($data['amount'] ?? '0')->toScale(2),
             'date' => $data['reference_date'] ?? null,
             'notes' => $data['notes'] ?? null,
+            'status' => $this->status($data),
         ];
+    }
+
+    /** Estado de dominio a partir del valor de la columna «estado». */
+    private function status(array $data): string
+    {
+        return mb_strtolower(trim((string) ($data['estado'] ?? ''))) === 'inactiva' ? 'inactive' : 'active';
     }
 }
