@@ -13,6 +13,8 @@ use App\Domain\Imports\Services\FinancialExpenseImportService;
 use App\Domain\Imports\Services\FinancialImportService;
 use App\Domain\Imports\Services\HistoricalOpeningService;
 use App\Domain\Statements\Services\PartnerStatementService;
+use App\Filament\Admin\Resources\ExpenseResource;
+use App\Filament\Admin\Resources\ExpenseResource\Pages\EditExpense;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Models\Collection;
 use App\Models\DataImport;
@@ -684,5 +686,155 @@ class FinancialExpenseImportTest extends TestCase
         $charge->description = 'Edición indebida';
         $this->expectException(DomainException::class);
         $charge->save();
+    }
+
+    public function test_authorized_edit_configures_manual_distribution_and_keeps_exclusion(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute(
+            $this->batch([$this->row(['distribution_type' => 'manual'])]), $this->actor,
+        )['committed']);
+        $expense = Expense::query()->firstOrFail();
+        $this->assertNull($expense->manual_distribution);
+
+        $edited = app(FinancialExpenseImportService::class)->updateRegisteredExpense($expense, [
+            'title' => 'Gasto corregido',
+            'distribution_type' => 'manual',
+            'manual_distribution' => [['propietario_id' => $this->owner->id, 'amount' => '100']],
+            'notes' => 'Notas del administrador',
+        ], $this->actor);
+
+        $this->assertSame('Gasto corregido', $edited->title);
+        $this->assertTrue($edited->historical_distribution_blocked);
+        $this->assertSame(ExpenseStatus::Registered, $edited->status);
+        $this->assertSame([['propietario_id' => $this->owner->id, 'amount' => '100']], $edited->manual_distribution);
+        $this->assertSame(0, $edited->charges()->count());
+
+        $notes = json_decode((string) $edited->notes, true);
+        $this->assertSame('register_only', $notes['mode']);
+        $this->assertSame('Notas del administrador', $notes['admin_notes']);
+        $this->assertSame(['title', 'manual_distribution'], $notes['authorized_edits'][0]['fields']);
+        $this->assertSame($this->actor->id, $notes['authorized_edits'][0]['authorized_by']);
+
+        app(FinancialExpenseImportService::class)->distributeRegisteredExpense($edited, $this->actor, true);
+        $charge = $edited->fresh()->charges()->firstOrFail();
+        $this->assertSame('100.00', $charge->amount);
+        $this->assertTrue($edited->fresh()->historical_distribution_blocked);
+        $this->assertNotEmpty($charge->distribution_snapshot);
+    }
+
+    public function test_authorized_edit_requires_super_admin(): void
+    {
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $expense = Expense::query()->firstOrFail();
+
+        $this->expectException(HttpException::class);
+        app(FinancialExpenseImportService::class)->updateRegisteredExpense($expense, ['title' => 'X'], User::factory()->create());
+    }
+
+    public function test_authorized_edit_cannot_lift_the_historical_exclusion(): void
+    {
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $expense = Expense::query()->firstOrFail();
+
+        $edited = app(FinancialExpenseImportService::class)->updateRegisteredExpense($expense, [
+            'title' => 'Gasto editado',
+            'historical_distribution_blocked' => false,
+        ], $this->actor);
+
+        $this->assertSame('Gasto editado', $edited->title);
+        $this->assertTrue($edited->fresh()->historical_distribution_blocked);
+    }
+
+    public function test_authorized_edit_rejects_dates_in_closed_periods_without_writing(): void
+    {
+        $this->assertTrue(app(FinancialImportService::class)->execute(
+            $this->batch([$this->row(['expense_date' => '2020-02-10', 'due_date' => null])]), $this->actor,
+        )['committed']);
+        $expense = Expense::query()->firstOrFail();
+        app(MonthlyClosingService::class)->closePeriod(2020, 2);
+
+        try {
+            app(FinancialExpenseImportService::class)->updateRegisteredExpense($expense, ['expense_date' => '2020-02-20'], $this->actor);
+            $this->fail('El gasto histórico no puede moverse a un período cerrado.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('cerrado', $exception->getMessage());
+        }
+
+        $this->assertSame('2020-02-10', $expense->fresh()->expense_date->toDateString());
+        $this->assertSame([], json_decode((string) $expense->fresh()->notes, true)['authorized_edits'] ?? []);
+    }
+
+    public function test_authorized_edit_rejects_expense_with_charges(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $expense = Expense::query()->firstOrFail();
+        app(FinancialExpenseImportService::class)->distributeRegisteredExpense($expense, $this->actor, true);
+
+        $this->expectException(DomainException::class);
+        app(FinancialExpenseImportService::class)->updateRegisteredExpense($expense, ['title' => 'X'], $this->actor);
+    }
+
+    public function test_reimport_skips_edited_expense_ignoring_admin_notes_and_audit(): void
+    {
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $expense = Expense::query()->firstOrFail();
+        app(FinancialExpenseImportService::class)->updateRegisteredExpense($expense, ['notes' => 'Notas del administrador'], $this->actor);
+
+        $result = app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor);
+        $this->assertSame('skipped', $result['rows'][0]['status']);
+        $notes = json_decode((string) $expense->fresh()->notes, true);
+        $this->assertSame('Notas del administrador', $notes['admin_notes']);
+        $this->assertSame([], $notes['authorized_edits'][0]['fields']);
+    }
+
+    public function test_ui_super_admin_saves_custom_distribution_of_historical_expense_and_distributes(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute(
+            $this->batch([$this->row(['distribution_type' => 'manual'])]), $this->actor,
+        )['committed']);
+        $expense = Expense::query()->firstOrFail();
+
+        $this->actingAs($this->actor);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(EditExpense::class, ['record' => $expense->id])
+            ->fillForm([
+                'title' => 'Gasto corregido',
+                'manual_distribution' => [['propietario_id' => $this->owner->id, 'amount' => 100]],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $expense->refresh();
+        $this->assertSame('Gasto corregido', $expense->title);
+        $this->assertSame(100.0, (float) $expense->manual_distribution[0]['amount']);
+        $this->assertTrue($expense->historical_distribution_blocked);
+        $this->assertArrayHasKey('authorized_edits', json_decode((string) $expense->notes, true));
+
+        Livewire::test(ListExpenses::class)
+            ->callTableAction('distribute_expense', $expense)
+            ->assertHasNoTableActionErrors();
+
+        $charge = $expense->fresh()->charges()->firstOrFail();
+        $this->assertSame('100.00', $charge->amount);
+        $this->assertTrue($expense->fresh()->historical_distribution_blocked);
+    }
+
+    public function test_ui_edit_of_historical_expense_is_reserved_to_super_admin(): void
+    {
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $expense = Expense::query()->firstOrFail();
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->actingAs(User::factory()->create());
+        $this->assertFalse(ExpenseResource::canEdit($expense));
+
+        $this->actingAs($this->actor);
+        $this->assertTrue(ExpenseResource::canEdit($expense));
     }
 }

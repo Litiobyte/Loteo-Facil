@@ -1182,7 +1182,9 @@ class ExpenseResource extends Resource
     {
         return static::canAccess()
             && $record instanceof Expense
-            && in_array($record->status, [ExpenseStatus::Registered, ExpenseStatus::Distributed], true);
+            && in_array($record->status, [ExpenseStatus::Registered, ExpenseStatus::Distributed], true)
+            && (! ($record->historical_distribution_blocked && $record->status === ExpenseStatus::Registered)
+                || auth()->user()?->hasRole('super_admin'));
     }
 
     public static function canDelete(Model $record): bool
