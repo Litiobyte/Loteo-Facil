@@ -9,7 +9,7 @@
             <h3 class="lf-doc-collection-title">Documentos y comprobantes</h3>
             <p class="lf-doc-collection-desc">PDF, JPG, PNG o WEBP — Máximo 10 MB por archivo.</p>
         </div>
-        <x-filament::button type="button" color="gray" size="sm" icon="heroicon-m-plus" data-doc-select>
+        <x-filament::button type="button" color="primary" size="sm" icon="heroicon-m-plus" data-doc-select>
             Adjuntar
         </x-filament::button>
     </div>

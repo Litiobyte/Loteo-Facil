@@ -8,7 +8,7 @@
                 </div>
                 @can('create', \App\Models\Document::class)
                     @if (! $existingOnly)
-                        <x-filament::button type="button" color="gray" outlined size="sm" icon="heroicon-m-plus" class="lf-doc-attach-btn" data-doc-select>
+                        <x-filament::button type="button" color="primary" size="sm" icon="heroicon-m-plus" class="lf-doc-attach-btn" data-doc-select>
                             Adjuntar
                         </x-filament::button>
                     @endif
