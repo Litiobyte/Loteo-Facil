@@ -84,11 +84,11 @@ class CollectionResource extends Resource
                     ->schema([
                         static::metricsSection(),
                     ]),
-                Grid::make(['default' => 1, 'xl' => 3])
+                Grid::make(['default' => 1, 'xl' => 5])
                     ->columnSpanFull()
                     ->schema([
                         Group::make()
-                            ->columnSpan(['default' => 1, 'xl' => 2])
+                            ->columnSpan(['default' => 1, 'xl' => 3])
                             ->schema([
                                 Section::make('Información de la recaudación')
                                     ->description('Identifica el pago recibido y su propietario.')
@@ -176,7 +176,7 @@ class CollectionResource extends Resource
                                     ]),
                             ]),
                         Group::make()
-                            ->columnSpan(['default' => 1, 'xl' => 1])
+                            ->columnSpan(['default' => 1, 'xl' => 2])
                             ->schema(static::ownerContextSchema()),
                     ]),
             ]);
@@ -193,11 +193,11 @@ class CollectionResource extends Resource
                     ->color('gray')
                     ->columnSpanFull(),
                 static::metricsSection(),
-                Grid::make(['default' => 1, 'xl' => 3])
+                Grid::make(['default' => 1, 'xl' => 5])
                     ->columnSpanFull()
                     ->schema([
                         Group::make()
-                            ->columnSpan(['default' => 1, 'xl' => 2])
+                            ->columnSpan(['default' => 1, 'xl' => 3])
                             ->schema([
                                 Section::make('Información de la recaudación')
                                     ->description('Datos registrados de la recaudación.')
@@ -247,7 +247,7 @@ class CollectionResource extends Resource
                                 ])->key('collection-documents')->columnSpanFull(),
                             ]),
                         Group::make()
-                            ->columnSpan(['default' => 1, 'xl' => 1])
+                            ->columnSpan(['default' => 1, 'xl' => 2])
                             ->schema(static::ownerContextSchema()),
                     ]),
             ]);
