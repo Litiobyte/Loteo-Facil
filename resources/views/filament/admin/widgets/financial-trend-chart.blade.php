@@ -1,7 +1,22 @@
 <x-filament-widgets::widget class="fi-wi-chart">
     <x-filament::section :heading="$this->getHeading()">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <x-filament::tabs label="Tendencia financiera" contained>
+        <x-slot name="afterHeader">
+            <label class="flex items-center gap-2 text-sm">
+                <span class="sr-only">Período</span>
+                <select
+                    wire:model.live="period"
+                    wire:change="selectPeriod"
+                    class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-900"
+                    aria-label="Período del gráfico"
+                >
+                    @foreach ($this->getPeriodOptions() as $value => $label)
+                        <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+        </x-slot>
+
+        <x-filament::tabs label="Tendencia financiera" contained>
             <x-filament::tabs.item
                 id="financial-tab-collections"
                 :active="$activeTab === 'collections'"
@@ -18,22 +33,7 @@
             >
                 Gastos vs egresos
             </x-filament::tabs.item>
-            </x-filament::tabs>
-
-            <label class="flex items-center gap-2 text-sm">
-                <span class="sr-only">Período</span>
-                <select
-                    wire:model.live="period"
-                    wire:change="selectPeriod"
-                    class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-900"
-                    aria-label="Período del gráfico"
-                >
-                    @foreach ($this->getPeriodOptions() as $value => $label)
-                        <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </label>
-        </div>
+        </x-filament::tabs>
 
         <div
             id="financial-chart-panel"
