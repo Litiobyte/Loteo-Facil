@@ -76,7 +76,7 @@ class FinancialOpeningImportTest extends TestCase
         $this->assertSame('created', $this->runBatch([$this->row(['opening_debt' => '0', 'opening_credit' => '100'])])['rows'][0]['status']);
         $credit = HistoricalAdjustment::query()->firstOrFail();
         $this->assertSame('Libro', json_decode($credit->observations, true)['information_source']);
-        $charge = PartnerCharge::factory()->create(['propietario_id' => $this->owner->id, 'expense_id' => Expense::factory()->create(['due_date' => null])->id, 'amount' => 80, 'created_at' => '2020-02-01']);
+        $charge = PartnerCharge::factory()->create(['propietario_id' => $this->owner->id, 'expense_id' => Expense::factory()->create(['expense_date' => '2020-01-15', 'due_date' => null])->id, 'amount' => 80, 'created_at' => '2020-02-01']);
         app(HistoricalAdjustmentService::class)->applyCredit($credit, $charge, '30.00', '2020-02-02', $this->actor);
         $this->assertSame(70.0, app(PartnerBalanceService::class)->getCreditBalance($this->owner));
         $this->assertSame(0.0, app(CashBalanceService::class)->getTotalIncome());

@@ -16,6 +16,7 @@ use App\Models\Propietario;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ClosingProcessingServiceTest extends TestCase
@@ -41,27 +42,46 @@ class ClosingProcessingServiceTest extends TestCase
         $data = ['expense_date' => '2026-10-01', 'distribution_type' => ExpenseDistributionType::EqualByPartner, 'amount' => 100];
         $overdue = Expense::factory()->create($data + ['due_date' => '2026-10-30']);
         $cutoff = Expense::factory()->create($data + ['due_date' => '2026-10-31']);
-        $noDue = Expense::factory()->create($data + ['due_date' => null]);
+        // Sin vencimiento explícito el gasto vence de inmediato: due_date = fecha del gasto.
+        $immediate = Expense::factory()->create($data + ['due_date' => null]);
 
         $period = app(MonthlyClosingService::class)->closePeriod(2026, 10);
         $this->assertSame(ExpenseStatus::Distributed, $overdue->fresh()->status);
         $this->assertSame(ExpenseStatus::Registered, $cutoff->fresh()->status);
-        $this->assertContains($noDue->id, $period->snapshot->metadata['excluded_null_due_date']);
+        $this->assertSame('2026-10-01', $immediate->fresh()->due_date->toDateString());
+        $this->assertSame(ExpenseStatus::Distributed, $immediate->fresh()->status);
         $original = $overdue->charges()->firstOrFail();
+        $this->assertSame('2026-10-01', $immediate->charges()->firstOrFail()->due_date->toDateString());
         $consolidated = PartnerCharge::query()->where('charge_type', 'balance_consolidation')->firstOrFail();
         $this->assertSame(ChargeStatus::Consolidated, $original->status);
         $this->assertEquals(100, $consolidated->consolidationLinks()->firstOrFail()->transferred_amount);
         $this->assertStringContainsString('octubre', $consolidated->description);
-        $this->assertEquals(100, app(PartnerBalanceService::class)->getPendingBalance($owner));
-        $this->assertEquals(100, $period->snapshot->pending_balance);
+        $this->assertEquals(200, app(PartnerBalanceService::class)->getPendingBalance($owner));
+        $this->assertEquals(200, $period->snapshot->pending_balance);
         $this->assertEquals(0, $period->snapshot->overdue_1_30);
-        $this->assertEquals(200, $period->snapshot->total_charges);
+        $this->assertEquals(400, $period->snapshot->total_charges);
         $response = app(MonthlyClosingService::class)->exportClosedPeriodCsv($period);
         ob_start();
         $response->sendContent();
         $csv = ob_get_clean();
         $this->assertStringContainsString('2026-10-31', $csv);
         $this->assertStringContainsString('Cobro #'.$original->id, $csv);
+    }
+
+    public function test_legacies_without_due_date_are_still_excluded_defensively(): void
+    {
+        $owner = Propietario::factory()->create();
+        $owner->lotes()->attach(Lote::factory()->create()->id, ['assigned_at' => now(), 'status' => 'active']);
+        $data = ['expense_date' => '2026-10-01', 'distribution_type' => ExpenseDistributionType::EqualByPartner, 'amount' => 100];
+        $legacy = Expense::factory()->create($data + ['due_date' => '2026-10-15']);
+        // Fila heredada escrita por fuera del modelo: sin vencimiento y sin cobros.
+        DB::table('expenses')->where('id', $legacy->id)->update(['due_date' => null]);
+
+        $period = app(MonthlyClosingService::class)->closePeriod(2026, 10);
+
+        $this->assertContains($legacy->id, $period->snapshot->metadata['excluded_null_due_date']);
+        $this->assertSame(ExpenseStatus::Registered, $legacy->fresh()->status);
+        $this->assertEquals(0, app(PartnerBalanceService::class)->getPendingBalance($owner));
     }
 
     public function test_reopen_and_reclose_is_idempotent(): void

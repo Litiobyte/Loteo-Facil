@@ -110,6 +110,11 @@ class Expense extends Model
     protected static function booted(): void
     {
         static::saving(function (self $expense): void {
+            // Sin vencimiento explícito el gasto vence de inmediato: misma fecha del gasto.
+            if ($expense->due_date === null) {
+                $expense->due_date = $expense->expense_date;
+            }
+
             $validator = Validator::make($expense->attributesToArray(), [
                 'expense_category_id' => ['required', 'exists:expense_categories,id'],
                 'supplier_id' => ['nullable', 'exists:suppliers,id'],

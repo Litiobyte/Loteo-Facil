@@ -50,7 +50,7 @@ class ImportDefinition
                 'source' => 'Fuente', 'movement_type' => 'Tipo de movimiento (expense)', 'external_id' => 'ID externo del gasto',
                 'title' => 'Descripción del gasto', 'description' => 'Detalle', 'expense_category_id' => 'Categoría del gasto',
                 'supplier_id' => 'ID proveedor', 'expense_date' => 'Fecha original (AAAA-MM-DD)',
-                'due_date' => 'Vencimiento (AAAA-MM-DD)', 'amount' => 'Monto', 'distribution_type' => 'Tipo de distribución',
+                'due_date' => 'Vencimiento (AAAA-MM-DD; vacío = vence en la fecha del gasto)', 'amount' => 'Monto', 'distribution_type' => 'Tipo de distribución',
                 'mode' => 'Modalidad (register_only, distribute, explicit)',
                 'distribuir_con_datos_actuales' => 'Confirmar reconstrucción aproximada con datos actuales (sí)',
                 'reference' => 'Referencia', 'observations' => 'Observaciones',

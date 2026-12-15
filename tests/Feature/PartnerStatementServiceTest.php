@@ -98,16 +98,17 @@ class PartnerStatementServiceTest extends TestCase
 
     public function test_get_charges_detail_filters_by_date_range(): void
     {
-        // Arrange
+        // La fecha del estado de cuenta es la del gasto (vencimiento inmediato si no hay vencimiento),
+        // aunque el cobro se haya creado después.
         $oldCharge = PartnerCharge::factory()->create([
             'propietario_id' => $this->propietario->id,
-            'expense_id' => Expense::factory()->state(['due_date' => null]),
-            'created_at' => Carbon::parse('2024-01-15'),
+            'expense_id' => Expense::factory()->state(['expense_date' => '2024-01-10', 'due_date' => null]),
+            'created_at' => Carbon::parse('2024-06-15'),
         ]);
 
         $recentCharge = PartnerCharge::factory()->create([
             'propietario_id' => $this->propietario->id,
-            'expense_id' => Expense::factory()->state(['due_date' => null]),
+            'expense_id' => Expense::factory()->state(['expense_date' => '2024-06-10', 'due_date' => null]),
             'created_at' => Carbon::parse('2024-06-15'),
         ]);
 
@@ -275,16 +276,17 @@ class PartnerStatementServiceTest extends TestCase
 
     public function test_statement_with_date_range_filters_all_sections(): void
     {
-        // Arrange
+        // La fecha del estado de cuenta es la del gasto (vencimiento inmediato si no hay vencimiento),
+        // aunque el cobro se haya creado después.
         PartnerCharge::factory()->create([
             'propietario_id' => $this->propietario->id,
-            'expense_id' => Expense::factory()->state(['due_date' => null]),
-            'created_at' => Carbon::parse('2024-01-15'),
+            'expense_id' => Expense::factory()->state(['expense_date' => '2024-01-10', 'due_date' => null]),
+            'created_at' => Carbon::parse('2024-06-15'),
         ]);
 
         PartnerCharge::factory()->create([
             'propietario_id' => $this->propietario->id,
-            'expense_id' => Expense::factory()->state(['due_date' => null]),
+            'expense_id' => Expense::factory()->state(['expense_date' => '2024-06-10', 'due_date' => null]),
             'created_at' => Carbon::parse('2024-06-15'),
         ]);
 

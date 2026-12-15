@@ -66,7 +66,8 @@ class FinancialExpenseImportService
         }
         $data['expense_category_id'] = $categoryId;
         $data['expense_date'] = $this->parser->date($data['expense_date']);
-        $data['due_date'] = ! empty($data['due_date']) ? $this->parser->date($data['due_date']) : null;
+        // Sin vencimiento explícito el gasto vence de inmediato: misma fecha del gasto.
+        $data['due_date'] = ! empty($data['due_date']) ? $this->parser->date($data['due_date']) : $data['expense_date'];
         $data['amount'] = $this->parser->amount($data['amount']);
         if (BigDecimal::of($data['amount'])->isLessThanOrEqualTo(0)) {
             throw new DomainException('El monto del gasto debe ser positivo.');

@@ -165,8 +165,9 @@ class ExpenseResource extends Resource
                                             ->label('Fecha de vencimiento')
                                             ->native(false)
                                             ->displayFormat('d/m/Y')
-                                            ->after('expense_date')
-                                            ->validationMessages(['after' => 'La fecha de vencimiento debe ser mayor a la fecha de gasto.']),
+                                            ->afterOrEqual('expense_date')
+                                            ->validationMessages(['afterOrEqual' => 'La fecha de vencimiento debe ser igual o posterior a la fecha de gasto.'])
+                                            ->helperText('Vacío: vence en la fecha del gasto.'),
                                         Select::make('distribution_type')
                                             ->validatedWhenNotDehydrated(false)
                                             ->label('Tipo de distribución')

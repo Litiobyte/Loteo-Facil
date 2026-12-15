@@ -53,7 +53,7 @@ class HistoricalFinancialServicesTest extends TestCase
     public function test_credit_opening_can_be_partially_applied_without_collection(): void
     {
         $adjustment = app(HistoricalOpeningService::class)->create($this->owner, $this->admin, '-100.00', '2020-01-31', ['source' => 'ledger']);
-        $charge = PartnerCharge::factory()->create(['propietario_id' => $this->owner->id, 'expense_id' => Expense::factory()->create(['due_date' => null])->id, 'amount' => 80, 'created_at' => '2020-02-01']);
+        $charge = PartnerCharge::factory()->create(['propietario_id' => $this->owner->id, 'expense_id' => Expense::factory()->create(['expense_date' => '2020-01-15', 'due_date' => null])->id, 'amount' => 80, 'created_at' => '2020-02-01']);
         app(HistoricalAdjustmentService::class)->applyCredit($adjustment, $charge, '30.00', '2020-02-02', $this->admin);
         $balance = app(PartnerBalanceService::class);
         $this->assertSame(50.0, $balance->getPendingBalance($this->owner));
@@ -101,7 +101,7 @@ class HistoricalFinancialServicesTest extends TestCase
     public function test_excess_credit_application_is_rejected(): void
     {
         $adjustment = app(HistoricalOpeningService::class)->create($this->owner, $this->admin, '-10.00', '2020-01-01', ['source' => 'ledger']);
-        $charge = PartnerCharge::factory()->create(['propietario_id' => $this->owner->id, 'expense_id' => Expense::factory()->create(['due_date' => null])->id, 'amount' => 100, 'created_at' => '2020-02-01']);
+        $charge = PartnerCharge::factory()->create(['propietario_id' => $this->owner->id, 'expense_id' => Expense::factory()->create(['expense_date' => '2020-01-15', 'due_date' => null])->id, 'amount' => 100, 'created_at' => '2020-02-01']);
         $this->expectException(DomainException::class);
         app(HistoricalAdjustmentService::class)->applyCredit($adjustment, $charge, '11.00', '2020-02-02', $this->admin);
     }
@@ -137,7 +137,7 @@ class HistoricalFinancialServicesTest extends TestCase
     public function test_exact_application_closes_charge_without_excess_credit(): void
     {
         $adjustment = app(HistoricalOpeningService::class)->create($this->owner, $this->admin, '-100', '2020-01-01', ['source' => 'ledger']);
-        $charge = PartnerCharge::factory()->create(['propietario_id' => $this->owner->id, 'expense_id' => Expense::factory()->create(['due_date' => null])->id, 'amount' => 100, 'created_at' => '2020-02-01']);
+        $charge = PartnerCharge::factory()->create(['propietario_id' => $this->owner->id, 'expense_id' => Expense::factory()->create(['expense_date' => '2020-01-15', 'due_date' => null])->id, 'amount' => 100, 'created_at' => '2020-02-01']);
         app(HistoricalAdjustmentService::class)->applyCredit($adjustment, $charge, '100', '2020-02-02', $this->admin);
         $balance = app(PartnerBalanceService::class);
         $this->assertSame(0.0, $balance->getPendingBalance($this->owner));
@@ -219,7 +219,7 @@ class HistoricalFinancialServicesTest extends TestCase
     public function test_statement_includes_credit_allocation_in_its_own_period(): void
     {
         $credit = app(HistoricalOpeningService::class)->create($this->owner, $this->admin, '-100', '2020-01-01', ['source' => 'ledger']);
-        $expense = Expense::factory()->create(['due_date' => null]);
+        $expense = Expense::factory()->create(['expense_date' => '2020-01-15', 'due_date' => null]);
         $charge = PartnerCharge::factory()->create(['propietario_id' => $this->owner->id, 'expense_id' => $expense->id, 'amount' => 100, 'created_at' => '2020-02-01']);
         app(HistoricalAdjustmentService::class)->applyCredit($credit, $charge, '30', '2020-02-02', $this->admin);
         $timeline = app(PartnerStatementService::class)->getMovementTimeline($this->owner, Carbon::parse('2020-02-02'), Carbon::parse('2020-02-02'));

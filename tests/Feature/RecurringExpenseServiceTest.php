@@ -53,7 +53,9 @@ class RecurringExpenseServiceTest extends TestCase
         $data = $this->seriesData(['recurrence_end_date' => '2024-12-31', 'due_date' => null]);
         $head = $service->createRecurringSeries($data);
         $this->assertSame(12, Expense::query()->count());
-        $this->assertSame(0, Expense::query()->where('parent_expense_id', $head->id)->whereNotNull('due_date')->count());
+        // Sin vencimiento en la serie, cada instancia vence en su fecha de gasto.
+        Expense::query()->where('parent_expense_id', $head->id)->get()
+            ->each(fn (Expense $child) => $this->assertTrue($child->due_date->equalTo($child->expense_date)));
         try {
             $service->createRecurringSeries(array_merge($data, ['recurrence_end_date' => '2025-01-31']));
             $this->fail('Debió rechazar la instancia 13.');

@@ -4,6 +4,15 @@
 > Antes de trabajar en este módulo, leer este archivo y contrastar su estado con el código.
 > Después de cada bloque de trabajo, actualizarlo. La continuidad del proyecto depende de este archivo, no de la memoria de la conversación con la IA.
 
+### Vencimiento inmediato cuando no se indica vencimiento — 2026-12-15
+
+- Regla nueva en todos los flujos, a pedido del usuario: un gasto sin fecha de vencimiento explícita vence de inmediato, es decir `due_date = expense_date`. Elimina la clase de inconsistencias detectadas en cartera/estado de propietario: los cobros sin fecha nunca entraban en vencidos, ni en la estimación del próximo mes, ni se consolidaban al cierre (`ClosingProcessingService` exige `due_date < corte`), aunque sí contaban en el saldo pendiente.
+- Normalización en el punto único de escritura: el guard `saving` de `Expense` asigna `due_date = expense_date` cuando llega null, cubriendo UI (crear/editar/duplicar), recurrencias y el importador (que además la normaliza en `FinancialExpenseImportService::normalize` para mantener la idempotencia de `validateExisting`). El formulario admite ahora `afterOrEqual` (antes exigía vencimiento estrictamente posterior, incompatible con la regla) con texto «Vacío: vence en la fecha del gasto»; la plantilla financiera documenta «vacío = vence en la fecha del gasto».
+- Migración `2026_12_14_203032_backfill_immediate_due_date_when_missing`: rellena gastos existentes (`expenses.due_date = expense_date`) y los cobros de distribución con gasto asociado (subquery correlacionado, compatible SQLite/MySQL). Aperturas y consolidaciones no tienen gasto y conservan su temporalidad. El `down()` rechaza el rollback (convención del módulo). Efecto esperado en producción: los gastos sin vencimiento pasarán a cartera vencida y se consolidarán en el próximo cierre, que es el comportamiento solicitado.
+- Comportamiento que se conserva: los gastos importados ya imputaban cobros a `due_date ?? expense_date` (idéntico resultado); el cierre sigue excluyendo defensivamente filas heredadas escritas por fuera del modelo con `due_date` null (`excluded_null_due_date`), y los lectores de estado de cuenta mantienen el fallback `created_at` para esos casos excepcionales. El imputation_date de la distribución ordinaria por UI sigue siendo null hasta el cierre (el estado de cuenta ahora usa el vencimiento inmediato como fecha efectiva).
+- Ajuste de pruebas a la nueva semántica: cierre distribuye y consolida el gasto sin vencimiento (`ClosingProcessingServiceTest` con totales actualizados + prueba defensiva de fila heredada), instancias de serie recurrente vencen en su fecha (`RecurringExpenseServiceTest`), importación sin vencimiento hereda fecha y reimporta idempotente (`FinancialExpenseImportTest`), filtros de estado de cuenta por fecha del gasto aunque el cobro se cree después (`PartnerStatementServiceTest`) y aplicaciones de crédito históricas con fecha de gasto fijada anterior a los movimientos (`HistoricalFinancialServicesTest`, `FinancialOpeningImportTest`).
+- Verificación SQLite: **suite completa 1218/1218 aprobadas (9400 aserciones; 3 omitidas de MySQL/concurrencia)**, incluidas las 68 de los cuatro archivos del núcleo modificado. Pint y `git diff --check` aprobados. Pendiente: validar la migración contra MySQL real antes de desplegar.
+
 ### Edición histórica autorizada del gasto registrado sin distribuir — 2026-12-14
 
 - Defecto corregido: un gasto importado `register_only` con tipo de distribución `manual` quedaba sin vía autorizada para configurar `manual_distribution`. El guard del modelo (`Expense.php`) rechazaba toda edición ordinaria con «El gasto histórico registrado requiere una operación histórica autorizada» (reproducido en producción, gasto 44 al guardar la distribución personalizada) y la única vía posterior (`distributeRegisteredExpense`) fallaba con «Debe seleccionar al menos un socio» porque `manual_distribution` estaba vacía.
@@ -101,7 +110,7 @@ Módulo de importaciones financieras históricas para Loteo Fácil: incorporar g
 ## Estado general
 
 - Etapa actual: **Etapa 7 cerrada con hallazgos documentados — módulo financiero validado en SQLite y MySQL real (colación y concurrencia). Pendientes: decisión de esquema de `metros_cuadrados` (lotes) y `DocumentRelationsTest` (documentos), ajenos a este módulo.**
-- Última actualización: 2026-11-24
+- Última actualización: 2026-12-15
 - Próxima tarea: resolver los hallazgos de MySQL fuera del módulo antes de despliegue (schema `metros_cuadrados`, `DocumentRelationsTest`, tests de documentos con `migrate:fresh` por test); el reporte de ajustes con precisión anual/desconocida no habilita fechas desconocidas en servicios de escritura.
 
 ## Arquitectura aprobada

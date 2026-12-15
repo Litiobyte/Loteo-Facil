@@ -837,4 +837,23 @@ class FinancialExpenseImportTest extends TestCase
         $this->actingAs($this->actor);
         $this->assertTrue(ExpenseResource::canEdit($expense));
     }
+
+    public function test_missing_due_date_defaults_to_expense_date_and_charges_inherit_it(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute(
+            $this->batch([$this->row(['due_date' => null, 'mode' => 'distribute', 'distribuir_con_datos_actuales' => 'sí'])]), $this->actor,
+        )['committed']);
+
+        $expense = Expense::query()->firstOrFail();
+        $this->assertSame('2020-01-10', $expense->due_date->toDateString());
+        $charge = $expense->charges()->firstOrFail();
+        $this->assertSame('2020-01-10', $charge->due_date->toDateString());
+        $this->assertSame('2020-01-10', $charge->imputation_date->toDateString());
+
+        // Reimportar la fila sin vencimiento (misma modalidad) sigue siendo idempotente.
+        $this->assertSame('skipped', app(FinancialImportService::class)
+            ->execute($this->batch([$this->row(['due_date' => null, 'mode' => 'distribute', 'distribuir_con_datos_actuales' => 'sí'])]), $this->actor)['rows'][0]['status']);
+    }
 }
