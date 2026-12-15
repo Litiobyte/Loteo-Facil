@@ -4,9 +4,11 @@ namespace App\Filament\Admin\Pages;
 
 use App\Domain\Balances\Services\HistoricalReconciliationService;
 use App\Domain\Imports\Enums\HistoricalAdjustmentCategory;
+use App\Filament\Forms\ChileanNumberInput;
 use App\Models\CommunitySetting;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
+use App\Support\ChileanNumber;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -72,8 +74,8 @@ class HistoricalReconciliation extends Page
                     ->limit(50)->get()->mapWithKeys(fn (Propietario $owner): array => [$owner->id => "{$owner->nombre_completo} · {$owner->rut}"])->all())
                 ->getOptionLabelUsing(fn ($value): ?string => Propietario::find($value)?->nombre_completo),
             $this->amountField('expected_debt', 'Deuda esperada (opcional)')->required(false)
-                ->placeholder('Ej. 500000')
-                ->helperText('Monto en pesos chilenos según planillas o antecedentes anteriores, sin separadores de miles. Si no lo conoces, deja este campo vacío.'),
+                ->placeholder('Ej. 500.000')
+                ->helperText('Monto en pesos chilenos según planillas o antecedentes anteriores. Si no lo conoces, deja este campo vacío.'),
         ]);
     }
 
@@ -224,15 +226,15 @@ class HistoricalReconciliation extends Page
 
         return PartnerCharge::query()->where('propietario_id', $owner->id)
             ->whereIn('status', ['pending', 'partial'])->orderBy('id')->get()
-            ->mapWithKeys(fn (PartnerCharge $charge): array => [$charge->id => "Cobro #{$charge->id} · pendiente: {$charge->remaining_amount}"])->all();
+            ->mapWithKeys(fn (PartnerCharge $charge): array => [$charge->id => 'Cobro #'.$charge->id.' · pendiente: '.ChileanNumber::format($charge->remaining_amount)])->all();
     }
 
     private function amountField(string $name, string $label): TextInput
     {
-        return TextInput::make($name)->label($label)->required()
-            ->rules(['regex:/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/D'])
-            ->validationMessages(['regex' => 'Use un monto sin separadores de miles y con hasta dos decimales, por ejemplo 1200.50.'])
-            ->helperText('Sin separadores de miles; punto para decimales.');
+        return ChileanNumberInput::make($name)->decimalAmount()->label($label)->required()
+            ->minValue(0)
+            ->maxValue(999999999999)
+            ->helperText('Se formatea automáticamente: punto para miles y millones, coma para decimales.');
     }
 
     private function evidenceFields(): array

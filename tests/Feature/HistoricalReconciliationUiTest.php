@@ -68,7 +68,7 @@ class HistoricalReconciliationUiTest extends TestCase
             $this->owner, $this->superAdmin, HistoricalAdjustmentCategory::UnexplainedDifference,
             '20.00', '2021', 'year', ['source' => 'Libro anual'],
         );
-        $this->page('80.00')->assertSee('Deuda calculada')->assertSee('200,00')->assertSee('80,00')
+        $this->page('80,00')->assertSee('Deuda calculada')->assertSee('200,00')->assertSee('80,00')
             ->assertSee('120,00')->assertSee('Deuda mayor que la esperada')
             ->assertSee('Recaudaciones aplicadas')->assertSee('Aplicaciones no monetarias')
             ->assertSee('Recaudaciones sin aplicar')->assertSee('Crédito disponible')
@@ -82,7 +82,7 @@ class HistoricalReconciliationUiTest extends TestCase
             ->assertSee('wire:submit="consultOwner"', false)
             ->assertSee('Deuda esperada (opcional)')
             ->assertSet('ownerId', null)
-            ->fillForm(['owner_id' => $this->owner->id, 'expected_debt' => '80.00'])
+            ->fillForm(['owner_id' => $this->owner->id, 'expected_debt' => '80,00'])
             ->call('consultOwner')
             ->assertHasNoErrors()
             ->assertSet('ownerId', $this->owner->id)
@@ -108,7 +108,7 @@ class HistoricalReconciliationUiTest extends TestCase
         Livewire::test(HistoricalReconciliation::class)
             ->call('consultOwner')
             ->assertHasErrors(['data.owner_id' => 'required'])
-            ->fillForm(['owner_id' => $this->owner->id, 'expected_debt' => '1.000,00'])
+            ->fillForm(['owner_id' => $this->owner->id, 'expected_debt' => '1.00,00'])
             ->call('consultOwner')
             ->assertHasErrors(['data.expected_debt'])
             ->assertSet('ownerId', null);
@@ -124,19 +124,19 @@ class HistoricalReconciliationUiTest extends TestCase
 
     public function test_comparison_updates_dynamically_for_both_signs_equal_and_unknown_balances(): void
     {
-        $page = $this->page('80.00')
+        $page = $this->page('80,00')
             ->assertSee('Resultado de conciliación')
             ->assertSee('Diferencia detectada')
             ->assertSee('Deuda mayor que la esperada')
             ->assertSee('Desglose financiero')
             ->assertSee('Evidencias y verificaciones');
 
-        $page->set('data.expected_debt', '300.00')
+        $page->set('data.expected_debt', '300,00')
             ->assertHasNoErrors()
             ->assertSet('expectedDebt', '300.00')
             ->assertSee('Deuda menor que la esperada')
             ->assertSee('-100,00');
-        $page->set('data.expected_debt', '200.00')
+        $page->set('data.expected_debt', '200,00')
             ->assertHasNoErrors()
             ->assertSee('Saldos coincidentes')
             ->assertSee('Sin diferencia');
@@ -155,8 +155,8 @@ class HistoricalReconciliationUiTest extends TestCase
 
     public function test_result_has_accessible_history_and_audit_tabs_with_real_snapshots(): void
     {
-        $page = $this->page('80.00')->callAction('classifyDifference', [
-            'expected_debt' => '80.00', 'source' => 'Libro de auditoría',
+        $page = $this->page('80,00')->callAction('classifyDifference', [
+            'expected_debt' => '80,00', 'source' => 'Libro de auditoría',
         ])->assertHasNoActionErrors();
         $record = ReconciliationRecord::query()->sole();
 
@@ -209,7 +209,7 @@ class HistoricalReconciliationUiTest extends TestCase
     public function test_wrong_application_sum_is_visible_and_retry_keeps_form_without_writes(): void
     {
         $page = $this->page()->mountAction('recognizePayment')
-            ->setActionData($this->paymentData('40.00'))->callMountedAction()
+            ->setActionData($this->paymentData('40,00'))->callMountedAction()
             ->assertHasNoActionErrors()
             ->assertNotified('La suma de las aplicaciones debe coincidir con el monto del pago.')
             ->assertActionMounted('recognizePayment')
@@ -243,7 +243,7 @@ class HistoricalReconciliationUiTest extends TestCase
     public function test_excess_classification_is_visible_and_can_be_corrected(): void
     {
         $page = $this->page()->mountAction('classifyDifference')
-            ->setActionData($this->classificationData('150.00'))->callMountedAction()
+            ->setActionData($this->classificationData('150,00'))->callMountedAction()
             ->assertNotified('El ajuste no puede exceder la diferencia conciliada.')
             ->assertActionMounted('classifyDifference')->assertActionDataSet(['amount' => '150.00']);
         $this->assertSame(0, ReconciliationRecord::query()->count());
@@ -256,10 +256,10 @@ class HistoricalReconciliationUiTest extends TestCase
     public function test_optional_classification_and_unexplained_difference_do_not_reduce_debt(): void
     {
         $this->page()->callAction('classifyDifference', [
-            'expected_debt' => '80.00', 'source' => 'Comparación manual',
+            'expected_debt' => '80,00', 'source' => 'Comparación manual',
         ])->assertHasNoActionErrors()->assertNotified('Decisión de conciliación registrada.');
         $this->assertSame(0, HistoricalAdjustment::query()->count());
-        $data = $this->classificationData('120.00');
+        $data = $this->classificationData('120,00');
         $data['category'] = HistoricalAdjustmentCategory::UnexplainedDifference->value;
         unset($data['charge_id']);
         $this->page()->callAction('classifyDifference', $data)
@@ -269,15 +269,40 @@ class HistoricalReconciliationUiTest extends TestCase
         $this->assertSame(2, ReconciliationRecord::query()->count());
     }
 
-    public function test_inputs_require_source_full_date_and_decimal_format(): void
+    public function test_inputs_require_source_full_date_and_valid_amount_format(): void
     {
         $data = $this->paymentData();
-        $data['amount'] = '1.000,00';
+        $data['amount'] = '1.00,00';
         $data['payment_date'] = '2021-02';
         $data['source'] = '';
         $this->page()->callAction('recognizePayment', $data)
             ->assertHasActionErrors(['amount', 'payment_date', 'source']);
         $this->assertSame(0, Collection::query()->count());
+
+        $this->page()->callAction('recognizePayment', array_merge($data, ['amount' => '-5']))
+            ->assertHasActionErrors(['amount']);
+        $this->assertSame(0, Collection::query()->count());
+    }
+
+    public function test_formatted_chilean_amounts_are_accepted_and_stored_raw(): void
+    {
+        $charge = PartnerCharge::factory()->create([
+            'propietario_id' => $this->owner->id,
+            'amount' => '1200.50',
+            'paid_amount' => '0',
+            'remaining_amount' => '1200.50',
+            'status' => 'pending',
+            'due_date' => '2020-12-31',
+        ]);
+
+        $this->page()->callAction('recognizePayment', [
+            'amount' => '1.200,50', 'payment_date' => '2021-02-01',
+            'allocations' => [['charge_id' => $charge->id, 'amount' => '1.200,50']],
+            'source' => 'Libro de administración', 'reference' => 'LIBRO-2', 'observations' => 'Sin comprobante.',
+        ])->assertHasNoActionErrors()->assertNotified('Pago reconocido y registrado en caja.');
+
+        $this->assertSame('1200.50', (string) Collection::query()->latest('id')->first()->amount);
+        $this->assertSame('1200.50', (string) $charge->fresh()->paid_amount);
     }
 
     public function test_actions_are_reauthorized_after_role_revocation(): void
@@ -300,19 +325,19 @@ class HistoricalReconciliationUiTest extends TestCase
         ])->call('consultOwner')->assertHasNoErrors();
     }
 
-    private function paymentData(string $applied = '50.00'): array
+    private function paymentData(string $applied = '50,00'): array
     {
         return [
-            'amount' => '50.00', 'payment_date' => '2021-02-01',
+            'amount' => '50,00', 'payment_date' => '2021-02-01',
             'allocations' => [['charge_id' => $this->charge->id, 'amount' => $applied]],
             'source' => 'Libro de administración', 'reference' => 'LIBRO-1', 'observations' => 'Sin comprobante.',
         ];
     }
 
-    private function classificationData(string $amount = '120.00'): array
+    private function classificationData(string $amount = '120,00'): array
     {
         return [
-            'expected_debt' => '80.00', 'source' => 'Resolución administración',
+            'expected_debt' => '80,00', 'source' => 'Resolución administración',
             'cutoff_date' => '2021-01-31', 'category' => HistoricalAdjustmentCategory::DebtForgiveness->value,
             'charge_id' => $this->charge->id, 'amount' => $amount, 'effective_date' => '2021-02-01',
             'reference' => 'ACTA-1', 'observations' => 'Decisión expresa.',
