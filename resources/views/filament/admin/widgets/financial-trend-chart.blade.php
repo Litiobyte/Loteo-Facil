@@ -1,5 +1,6 @@
 <x-filament-widgets::widget class="fi-wi-chart">
     <x-filament::section :heading="$this->getHeading()">
+        <p class="text-sm text-gray-500">Importes en CLP · últimos {{ $period }} meses</p>
         <x-slot name="afterHeader">
             <label class="flex items-center gap-2 text-sm">
                 <span class="sr-only">Período</span>
@@ -23,7 +24,7 @@
                 wire:click="selectTab('collections')"
                 aria-controls="financial-chart-panel"
             >
-                Cobros vs recuperación
+                Cobros vs. recaudaciones
             </x-filament::tabs.item>
             <x-filament::tabs.item
                 id="financial-tab-expenses"
@@ -31,7 +32,7 @@
                 wire:click="selectTab('expenses')"
                 aria-controls="financial-chart-panel"
             >
-                Gastos vs egresos
+                Gastos vs. egresos
             </x-filament::tabs.item>
             <x-filament::tabs.item
                 id="financial-tab-cumulative"
@@ -57,7 +58,7 @@
                 data-chart-type="{{ $this->getType() }}"
                 x-data="chart({
                     cachedData: @js($this->getCachedData()),
-                    options: @js($this->getOptions()),
+                    options: {{ $this->getOptions() }},
                     type: @js($this->getType()),
                 })"
                 class="fi-wi-chart-canvas-ctn"

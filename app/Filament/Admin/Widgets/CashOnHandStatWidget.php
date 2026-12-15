@@ -8,6 +8,8 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class CashOnHandStatWidget extends StatsOverviewWidget
 {
+    protected static bool $isDiscovered = false;
+
     protected static ?int $sort = 12;
 
     protected int|string|array $columnSpan = ['md' => 4, '2xl' => 6];

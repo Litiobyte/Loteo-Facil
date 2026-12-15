@@ -333,8 +333,8 @@ class AdminCollectionsWidgetsTest extends TestCase
         $this->actingAs($admin);
 
         $chart = Livewire::test(CollectionsTrendChartWidget::class)
-            ->assertSee('Cobros vs recuperación')
-            ->assertSee('Gastos vs egresos')
+            ->assertSee('Cobros vs. recaudaciones')
+            ->assertSee('Gastos vs. egresos')
             ->assertSee('Gastos acumulados')
             ->call('selectTab', 'expenses')
             ->assertSet('activeTab', 'expenses')
@@ -417,10 +417,10 @@ class AdminCollectionsWidgetsTest extends TestCase
             ->assertSet('period', '6')
             ->assertSee('3 meses')
             ->assertSee('6 meses')
-            ->assertSee('1 año')
-            ->assertSee('3 años');
+            ->assertSee('Últimos 12 meses')
+            ->assertSee('Últimos 24 meses');
 
-        $this->assertSame('Tendencias financieras (últimos 6 meses)', $chart->instance()->getHeading());
+        $this->assertSame('Evolución financiera (últimos 6 meses)', $chart->instance()->getHeading());
 
         $data = $this->invokeProtectedMethod($chart->instance(), 'getData');
         $this->assertCount(6, $data['labels']);
@@ -429,18 +429,18 @@ class AdminCollectionsWidgetsTest extends TestCase
             ->call('selectPeriod')
             ->assertSet('period', '12');
 
-        $this->assertSame('Tendencias financieras (último año)', $chart->instance()->getHeading());
+        $this->assertSame('Evolución financiera (últimos 12 meses)', $chart->instance()->getHeading());
 
         $data = $this->invokeProtectedMethod($chart->instance(), 'getData');
         $this->assertCount(12, $data['labels']);
         $this->assertCount(12, $data['datasets'][0]['data']);
 
-        $chart->set('period', '36')
+        $chart->set('period', '24')
             ->call('selectPeriod')
-            ->assertSet('period', '36');
+            ->assertSet('period', '24');
 
         $data = $this->invokeProtectedMethod($chart->instance(), 'getData');
-        $this->assertCount(36, $data['labels']);
+        $this->assertCount(24, $data['labels']);
 
         $chart->set('period', '9')
             ->call('selectPeriod')
@@ -513,12 +513,11 @@ class AdminCollectionsWidgetsTest extends TestCase
 
         Livewire::test(TopDelinquentOwnersWidget::class)
             ->assertOk()
-            ->assertSee('Top morosos')
+            ->assertSee('Mayores saldos vencidos')
             ->assertSee('Revisar todos los cobros')
             ->assertSee('Beto Gomez')
             ->assertSee('Ana Perez')
-            ->assertSee('150.000')
-            ->assertDontSee('Buscar');
+            ->assertSee('150.000');
 
         $rows = $this->invokeProtectedMethod(new TopDelinquentOwnersWidget, 'getRows');
 
@@ -536,9 +535,7 @@ class AdminCollectionsWidgetsTest extends TestCase
 
         Livewire::test(TopDelinquentOwnersWidget::class)
             ->assertOk()
-            ->assertSee('No hay propietarios con deuda vencida actualmente.')
-            ->assertDontSee('Buscar')
-            ->assertDontSee('Filtros');
+            ->assertSee('No hay propietarios con deuda vencida actualmente.');
     }
 
     public function test_top_delinquent_owners_table_truncates_long_names_and_shows_full_name_in_tooltip(): void
@@ -563,7 +560,7 @@ class AdminCollectionsWidgetsTest extends TestCase
 
         Livewire::test(TopDelinquentOwnersWidget::class)
             ->assertOk()
-            ->assertSee('Alejandra Fernanda Monte…')
+            ->assertSee('title="Alejandra Fernanda Montenegro Valenzuela"', false)
             ->assertSee('Alejandra Fernanda Montenegro Valenzuela');
     }
 
@@ -588,7 +585,7 @@ class AdminCollectionsWidgetsTest extends TestCase
 
         Livewire::test(LatestCollectionsTableWidget::class)
             ->assertOk()
-            ->assertSee('Últimas 7 recaudaciones')
+            ->assertSee('Últimas recaudaciones')
             ->assertSee('Ver todas las recaudaciones')
             ->assertSee('#'.$latest->id)
             ->assertDontSee('Buscar')

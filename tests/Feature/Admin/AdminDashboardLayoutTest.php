@@ -6,12 +6,14 @@ use App\Domain\Charges\Enums\ChargeStatus;
 use App\Filament\Admin\Pages\Dashboard;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
 use App\Filament\Admin\Widgets\AssignedAreaStatWidget;
-use App\Filament\Admin\Widgets\CashOnHandStatWidget;
-use App\Filament\Admin\Widgets\DelinquentOwnersStatWidget;
-use App\Filament\Admin\Widgets\OverduePortfolioStatWidget;
-use App\Filament\Admin\Widgets\OwnersOnTimeStatWidget;
-use App\Filament\Admin\Widgets\PendingPortfolioStatWidget;
+use App\Filament\Admin\Widgets\CollectionsTrendChartWidget;
+use App\Filament\Admin\Widgets\CommunityStatusWidget;
+use App\Filament\Admin\Widgets\DashboardAlertsWidget;
+use App\Filament\Admin\Widgets\DashboardMetricsWidget;
+use App\Filament\Admin\Widgets\ExpensesByCategoryWidget;
+use App\Filament\Admin\Widgets\LatestCollectionsTableWidget;
 use App\Filament\Admin\Widgets\ShareContributionsStatWidget;
+use App\Filament\Admin\Widgets\TopDelinquentOwnersWidget;
 use App\Filament\Admin\Widgets\TotalOwnersStatWidget;
 use App\Models\CommunitySetting;
 use App\Models\Etapa;
@@ -34,7 +36,9 @@ class AdminDashboardLayoutTest extends TestCase
     {
         $this->assertContains(ShareContributionsStatWidget::class, Filament::getPanel('admin')->getWidgets());
         $this->assertNotContains(ShareContributionsStatWidget::class, (new Dashboard)->getWidgets());
-        $this->assertContains(TotalOwnersStatWidget::class, (new Dashboard)->getWidgets());
+        $this->assertContains(CommunityStatusWidget::class, (new Dashboard)->getWidgets());
+        $this->assertNotContains(TotalOwnersStatWidget::class, (new Dashboard)->getWidgets());
+        $this->assertNotContains(TotalOwnersStatWidget::class, Filament::getPanel('admin')->getWidgets());
         $this->assertContains(
             ShareContributionsStatWidget::class,
             (new \ReflectionMethod(ManageShareHoldings::class, 'getHeaderWidgets'))
@@ -45,34 +49,39 @@ class AdminDashboardLayoutTest extends TestCase
     public function test_admin_dashboard_orders_two_rows_of_financial_and_owner_cards(): void
     {
         $widgets = array_values(array_filter(
-            Filament::getPanel('admin')->getWidgets(),
+            (new Dashboard)->getWidgets(),
             fn (string $widget): bool => in_array($widget, [
-                OverduePortfolioStatWidget::class,
-                PendingPortfolioStatWidget::class,
-                CashOnHandStatWidget::class,
-                DelinquentOwnersStatWidget::class,
-                OwnersOnTimeStatWidget::class,
-                TotalOwnersStatWidget::class,
-                AssignedAreaStatWidget::class,
+                DashboardMetricsWidget::class,
+                DashboardAlertsWidget::class,
+                CommunityStatusWidget::class,
+                CollectionsTrendChartWidget::class,
+                TopDelinquentOwnersWidget::class,
+                ExpensesByCategoryWidget::class,
+                LatestCollectionsTableWidget::class,
             ], true),
         ));
 
         $this->assertSame([
-            OverduePortfolioStatWidget::class,
-            PendingPortfolioStatWidget::class,
-            CashOnHandStatWidget::class,
-            DelinquentOwnersStatWidget::class,
-            OwnersOnTimeStatWidget::class,
-            TotalOwnersStatWidget::class,
-            AssignedAreaStatWidget::class,
+            DashboardMetricsWidget::class,
+            DashboardAlertsWidget::class,
+            CommunityStatusWidget::class,
+            CollectionsTrendChartWidget::class,
+            TopDelinquentOwnersWidget::class,
+            ExpensesByCategoryWidget::class,
+            LatestCollectionsTableWidget::class,
         ], $widgets);
+        $this->assertSame($widgets, (new Dashboard)->getWidgets());
 
         $columns = (new Dashboard)->getColumns();
         $this->assertSame(12, $columns['md']);
         $this->assertSame(20, $columns['2xl']);
 
-        foreach (['md' => [4, 4, 4, 3, 3, 3, 3], '2xl' => [7, 7, 6, 5, 5, 5, 5]] as $breakpoint => $spans) {
-            $this->assertSame($spans, array_map(fn (string $widget): int => (new $widget)->getColumnSpan()[$breakpoint], $widgets));
+        foreach (['md' => ['full', 'full', 'full', 7, 5, 7, 5], '2xl' => ['full', 'full', 'full', 12, 8, 12, 8]] as $breakpoint => $spans) {
+            $this->assertSame($spans, array_map(function (string $widget) use ($breakpoint): int|string {
+                $span = (new $widget)->getColumnSpan();
+
+                return is_array($span) ? $span[$breakpoint] : $span;
+            }, $widgets));
         }
     }
 

@@ -9,6 +9,8 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class LotsSummaryStatWidget extends StatsOverviewWidget
 {
+    protected static bool $isDiscovered = false;
+
     protected static ?int $sort = 17;
 
     protected int|string|array $columnSpan = ['md' => 3, '2xl' => 5];

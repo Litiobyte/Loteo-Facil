@@ -10,6 +10,8 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class PendingPortfolioStatWidget extends StatsOverviewWidget
 {
+    protected static bool $isDiscovered = false;
+
     protected static ?int $sort = 11;
 
     protected int|string|array $columnSpan = ['md' => 4, '2xl' => 7];

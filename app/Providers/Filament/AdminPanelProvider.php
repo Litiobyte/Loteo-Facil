@@ -2,18 +2,13 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Admin\Widgets\AssignedAreaStatWidget;
-use App\Filament\Admin\Widgets\CashOnHandStatWidget;
 use App\Filament\Admin\Widgets\CollectionsTrendChartWidget;
-use App\Filament\Admin\Widgets\DelinquentOwnersStatWidget;
+use App\Filament\Admin\Widgets\CommunityStatusWidget;
+use App\Filament\Admin\Widgets\DashboardAlertsWidget;
+use App\Filament\Admin\Widgets\DashboardMetricsWidget;
+use App\Filament\Admin\Widgets\ExpensesByCategoryWidget;
 use App\Filament\Admin\Widgets\LatestCollectionsTableWidget;
-use App\Filament\Admin\Widgets\LotsSummaryStatWidget;
-use App\Filament\Admin\Widgets\OverduePortfolioStatWidget;
-use App\Filament\Admin\Widgets\OwnersOnTimeStatWidget;
-use App\Filament\Admin\Widgets\PendingCollectionsWidget;
-use App\Filament\Admin\Widgets\PendingPortfolioStatWidget;
 use App\Filament\Admin\Widgets\TopDelinquentOwnersWidget;
-use App\Filament\Admin\Widgets\TotalOwnersStatWidget;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Http\Middleware\EnsureUserIsNotBlocked;
@@ -79,17 +74,12 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->discoverWidgets(in: app_path('Filament/Admin/Widgets'), for: 'App\Filament\Admin\Widgets')
             ->widgets([
-                OverduePortfolioStatWidget::class,
-                PendingPortfolioStatWidget::class,
-                CashOnHandStatWidget::class,
-                DelinquentOwnersStatWidget::class,
-                OwnersOnTimeStatWidget::class,
-                TotalOwnersStatWidget::class,
-                AssignedAreaStatWidget::class,
-                LotsSummaryStatWidget::class,
+                DashboardMetricsWidget::class,
+                DashboardAlertsWidget::class,
+                CommunityStatusWidget::class,
                 CollectionsTrendChartWidget::class,
                 TopDelinquentOwnersWidget::class,
-                PendingCollectionsWidget::class,
+                ExpensesByCategoryWidget::class,
                 LatestCollectionsTableWidget::class,
             ])
             ->sidebarWidth('15rem')

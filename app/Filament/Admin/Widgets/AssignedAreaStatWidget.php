@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AssignedAreaStatWidget extends StatsOverviewWidget
 {
+    protected static bool $isDiscovered = false;
+
     protected static ?int $sort = 16;
 
     protected int|string|array $columnSpan = ['md' => 3, '2xl' => 5];

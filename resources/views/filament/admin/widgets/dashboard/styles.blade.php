@@ -1,0 +1,20 @@
+<style>
+    .lf-dash-card{background:var(--lf-surface,#fff);border:1px solid var(--lf-border,#e2e4e7);border-radius:var(--lf-radius-md,10px);min-width:0;overflow:hidden;color:var(--lf-text,#20242a)}
+    .lf-dash-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .lf-dash-metric{padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-decoration:none}
+    .lf-dash-value{display:block;font-size:clamp(18px,1.8vw,26px);font-weight:700;letter-spacing:-.6px}
+    .lf-dash-muted,.lf-dash-card small{color:var(--lf-text-muted,#727782);font-size:12px}
+    .lf-dash-green{color:var(--lf-green,#1e6432)}.lf-dash-danger{color:var(--lf-danger,#b42318)}.lf-dash-warning{color:var(--lf-warning,#936000)}.lf-dash-info{color:var(--lf-info,#0b2e57)}
+    .lf-dash-head,.lf-dash-line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .lf-dash-head{padding:13px 16px;border-bottom:1px solid var(--lf-border,#e2e4e7)}.lf-dash-head h2{font-size:15px;font-weight:600;margin:0}
+    .lf-dash-body{padding:15px 16px}.lf-dash-link{color:var(--lf-green,#1e6432);font-size:12px;font-weight:600;text-decoration:none}
+    .lf-dash-alert-layout{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px}.lf-dash-alerts{display:grid;gap:7px}.lf-dash-alert{display:flex;align-items:center;gap:12px;font-size:13px}.lf-dash-actions{display:flex;gap:8px;flex-wrap:wrap}
+    .lf-dash-community{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.lf-dash-community>div{border-right:1px solid var(--lf-border,#e2e4e7);padding-right:10px}.lf-dash-community>div:last-child{border:0}
+    .lf-dash-progress{height:7px;background:#e5e7eb;border-radius:9px;overflow:hidden;margin:6px 0}.lf-dash-progress i{display:block;height:100%;background:var(--lf-green,#1e6432)}.lf-dash-overdue-bar{background:#f1d8d6}
+    .lf-dash-compliance{margin-top:14px}.lf-dash-owner{display:block;padding:13px 16px;border-bottom:1px solid var(--lf-border,#e2e4e7);text-decoration:none}.lf-dash-owner:hover{background:rgb(30 100 50 / 5%)}.lf-dash-owner-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:13px;font-weight:600}.lf-dash-amount{white-space:nowrap;font-size:13px;font-weight:600}
+    .lf-dash-foot{padding:12px 16px;text-align:right}.lf-dash-empty{padding:22px 16px;color:var(--lf-text-muted,#727782);font-size:13px}.lf-dash-category-row>div{overflow-wrap:anywhere}
+    .lf-dash-category-layout{display:grid;grid-template-columns:minmax(125px,.85fr) minmax(0,1.15fr);align-items:center;gap:18px}.lf-dash-donut{width:100%;max-width:250px;display:block;margin:auto}.lf-dash-donut text{fill:currentColor}.lf-dash-category-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:start;padding:9px 0;border-bottom:1px solid var(--lf-border,#e2e4e7);font-size:12px}.lf-dash-category-row:last-child{border:0}.lf-dash-category-row i{width:9px;height:9px;border-radius:3px;margin-top:5px}.lf-dash-category-row small{display:block}.lf-dash-category-row b{white-space:nowrap}
+    .dark .lf-dash-card{background:rgb(31 41 55);border-color:rgb(255 255 255 / 10%);color:rgb(243 244 246)}.dark .lf-dash-head,.dark .lf-dash-owner,.dark .lf-dash-category-row,.dark .lf-dash-community>div{border-color:rgb(255 255 255 / 10%)}.dark .lf-dash-muted,.dark .lf-dash-card small,.dark .lf-dash-empty{color:rgb(156 163 175)}
+    .dark .lf-dash-green,.dark .lf-dash-link{color:#86c99b}.dark .lf-dash-warning{color:#e7bc70}.dark .lf-dash-danger{color:#fca5a5}.dark .lf-dash-info{color:#93bce8}.dark .lf-dash-progress{background:rgb(75 85 99)}.dark .lf-dash-overdue-bar{background:rgb(127 29 29 / 35%)}
+    @media(max-width:767px){.lf-dash-metrics,.lf-dash-community{grid-template-columns:repeat(2,minmax(0,1fr))}.lf-dash-category-layout{grid-template-columns:1fr}.lf-dash-alert-layout{align-items:flex-start;flex-direction:column}.lf-dash-head{flex-wrap:wrap}.lf-dash-community>div{border:0}.lf-dash-alert{flex-wrap:wrap}.lf-dash-value{font-size:20px}}
+</style>

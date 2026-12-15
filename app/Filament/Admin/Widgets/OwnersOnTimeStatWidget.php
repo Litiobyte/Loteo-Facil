@@ -8,6 +8,8 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class OwnersOnTimeStatWidget extends StatsOverviewWidget
 {
+    protected static bool $isDiscovered = false;
+
     use InteractsWithOwnerDelinquencyMetrics;
 
     protected static ?int $sort = 14;

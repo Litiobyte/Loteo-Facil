@@ -14,16 +14,17 @@ class LatestCollectionsTableWidget extends TableWidget
 {
     protected static ?int $sort = 40;
 
-    protected int|string|array $columnSpan = 'full';
+    protected int|string|array $columnSpan = ['default' => 'full', 'md' => 5, 'xl' => 5, '2xl' => 8];
 
     public function table(Table $table): Table
     {
         return $table
-            ->heading('Últimas 7 recaudaciones')
+            ->heading('Últimas recaudaciones')
             ->records(fn (): array => $this->getRows())
             ->columns([
                 TextColumn::make('id')->label('ID')->formatStateUsing(fn (int $state): string => '#'.$state),
-                TextColumn::make('owner_name')->label('Propietario'),
+                TextColumn::make('owner_name')->label('Propietario')
+                    ->url(fn (array $record): string => CollectionResource::getUrl('view', ['record' => $record['id']], true, 'admin')),
                 TextColumn::make('collection_date')->label('Fecha'),
                 TextColumn::make('collection_method')->label('Método'),
                 TextColumn::make('amount')->label('Monto')->money('CLP', locale: 'es_CL')->alignEnd(),

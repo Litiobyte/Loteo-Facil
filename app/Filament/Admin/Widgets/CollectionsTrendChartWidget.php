@@ -7,6 +7,7 @@ use App\Models\CollectionAllocation;
 use App\Models\Expense;
 use App\Models\ExpenseFundingPayment;
 use App\Models\PartnerCharge;
+use Filament\Support\RawJs;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -28,10 +29,10 @@ class CollectionsTrendChartWidget extends ChartWidget
     public function getPeriodOptions(): array
     {
         return [
-            '3' => '3 meses',
-            '6' => '6 meses',
-            '12' => '1 año',
-            '36' => '3 años',
+            '3' => 'Últimos 3 meses',
+            '6' => 'Últimos 6 meses',
+            '12' => 'Últimos 12 meses',
+            '24' => 'Últimos 24 meses',
         ];
     }
 
@@ -40,11 +41,11 @@ class CollectionsTrendChartWidget extends ChartWidget
         $phrase = [
             '3' => 'últimos 3 meses',
             '6' => 'últimos 6 meses',
-            '12' => 'último año',
-            '36' => 'últimos 3 años',
+            '12' => 'últimos 12 meses',
+            '24' => 'últimos 24 meses',
         ][$this->period] ?? 'últimos 6 meses';
 
-        return "Tendencias financieras ({$phrase})";
+        return "Evolución financiera ({$phrase})";
     }
 
     public function selectPeriod(): void
@@ -55,12 +56,14 @@ class CollectionsTrendChartWidget extends ChartWidget
 
         $this->cachedData = null;
         $this->updateChartData();
+        $this->dispatch('dashboard-period-changed', period: $this->period);
     }
 
     protected int|string|array $columnSpan = [
-        'md' => 8,
-        'xl' => 8,
-        '2xl' => 13,
+        'default' => 'full',
+        'md' => 7,
+        'xl' => 7,
+        '2xl' => 12,
     ];
 
     protected ?string $pollingInterval = '60s';
@@ -114,16 +117,18 @@ class CollectionsTrendChartWidget extends ChartWidget
             'datasets' => [
                 [
                     'label' => 'Cobros emitidos',
+                    'type' => 'bar',
                     'data' => $emittedSeries,
-                    'borderColor' => '#f59e0b',
-                    'backgroundColor' => 'rgba(245, 158, 11, 0.15)',
+                    'borderColor' => '#936000',
+                    'backgroundColor' => 'rgba(147, 96, 0, 0.7)',
                     'tension' => 0.3,
                 ],
                 [
                     'label' => 'Cobros recuperados',
+                    'type' => 'bar',
                     'data' => $recoveredSeries,
-                    'borderColor' => '#16a34a',
-                    'backgroundColor' => 'rgba(22, 163, 74, 0.15)',
+                    'borderColor' => '#1e6432',
+                    'backgroundColor' => 'rgba(30, 100, 50, 0.7)',
                     'tension' => 0.3,
                 ],
             ],
@@ -162,16 +167,18 @@ class CollectionsTrendChartWidget extends ChartWidget
             'datasets' => [
                 [
                     'label' => 'Gastos registrados',
+                    'type' => 'line',
                     'data' => array_map(fn (array $month): float => round((float) ($expensesByMonth[$month['key']] ?? 0), 2), $months),
-                    'borderColor' => '#f59e0b',
-                    'backgroundColor' => 'rgba(245, 158, 11, 0.15)',
+                    'borderColor' => '#936000',
+                    'backgroundColor' => 'rgba(147, 96, 0, 0.15)',
                     'tension' => 0.3,
                 ],
                 [
                     'label' => 'Egresos (pagos de gastos)',
+                    'type' => 'line',
                     'data' => array_map(fn (array $month): float => round((float) ($paymentsByMonth[$month['key']] ?? 0), 2), $months),
-                    'borderColor' => '#16a34a',
-                    'backgroundColor' => 'rgba(22, 163, 74, 0.15)',
+                    'borderColor' => '#1e6432',
+                    'backgroundColor' => 'rgba(30, 100, 50, 0.15)',
                     'tension' => 0.3,
                 ],
             ],
@@ -188,7 +195,10 @@ class CollectionsTrendChartWidget extends ChartWidget
         $expensesByMonth = $this->getExpensesByMonth($start, $end);
 
         $cumulative = [];
-        $runningTotal = 0.0;
+        $runningTotal = (float) Expense::query()
+            ->where('status', '!=', ExpenseStatus::Cancelled->value)
+            ->where('expense_date', '<', $start)
+            ->sum('amount');
 
         foreach ($months as $month) {
             $runningTotal += (float) ($expensesByMonth[$month['key']] ?? 0);
@@ -199,9 +209,11 @@ class CollectionsTrendChartWidget extends ChartWidget
             'datasets' => [
                 [
                     'label' => 'Gastos acumulados',
+                    'type' => 'line',
+                    'fill' => true,
                     'data' => $cumulative,
-                    'borderColor' => '#6366f1',
-                    'backgroundColor' => 'rgba(99, 102, 241, 0.15)',
+                    'borderColor' => '#936000',
+                    'backgroundColor' => 'rgba(147, 96, 0, 0.14)',
                     'tension' => 0.3,
                 ],
             ],
@@ -228,6 +240,29 @@ class CollectionsTrendChartWidget extends ChartWidget
         return 'line';
     }
 
+    protected function getOptions(): RawJs
+    {
+        return RawJs::make(<<<'JS'
+            {
+                plugins: {
+                    legend: { position: 'bottom' },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => ctx.dataset.label + ': $' + Math.round(ctx.parsed.y).toLocaleString('es-CL')
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        ticks: {
+                            callback: (value) => '$' + Number(value).toLocaleString('es-CL', { notation: 'compact' })
+                        }
+                    }
+                }
+            }
+            JS);
+    }
+
     private function monthKeyExpression(string $column): string
     {
         return DB::connection()->getDriverName() === 'mysql'
@@ -240,7 +275,7 @@ class CollectionsTrendChartWidget extends ChartWidget
      */
     private function getMonths(int $monthsCount): array
     {
-        $monthsCount = max(1, min($monthsCount, 36));
+        $monthsCount = max(1, min($monthsCount, 24));
         $start = now()->subMonths($monthsCount - 1)->startOfMonth();
         $months = [];
 
