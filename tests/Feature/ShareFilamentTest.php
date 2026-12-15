@@ -172,12 +172,12 @@ class ShareFilamentTest extends TestCase
             Livewire::test(ListExpenses::class)->assertCanSeeTableRecords([$expense]);
             Livewire::test(ListPartnerCharges::class)->assertCanSeeTableRecords([$charge]);
             Livewire::test(ViewPartnerCharge::class, ['record' => $charge->getRouteKey()])
-                ->assertSee($type->getLabel())->assertSee('Base individual congelada')->assertSee('40.000');
+                ->assertSee($type->getLabel())->assertSee('Base individual congelada')->assertSee('4 ha');
             $owner->user->assignRole('propietario');
             $this->actingAs($owner->user);
             Filament::setCurrentPanel(Filament::getPanel('owner'));
             Livewire::test(ViewCobro::class, ['record' => $charge->getRouteKey()])
-                ->assertSee($type->getLabel())->assertSee('Mis acciones al emitir')->assertSee('40.000');
+                ->assertSee($type->getLabel())->assertSee('Mis acciones al emitir')->assertSee('4 ha');
             $this->actingAs($this->admin);
             Filament::setCurrentPanel(Filament::getPanel('admin'));
         }

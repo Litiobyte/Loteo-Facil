@@ -71,7 +71,7 @@ class MyParticipationTest extends TestCase
                 ->assertSee('Superficie referencial')
                 ->assertSee('Estado de asignación')
                 ->assertSee('Distribución de lotes pendiente')
-                ->assertSee('10.000 m²')
+                ->assertSee('1 ha')
                 ->assertDontSee('Superficie de lotes')
                 ->assertDontSee('LOT-PROPIO');
         } elseif ($mode === 'lots') {
@@ -79,7 +79,7 @@ class MyParticipationTest extends TestCase
                 ->assertSee('Mis terrenos')
                 ->assertSee('Superficie de lotes')
                 ->assertSee('LOT-PROPIO')
-                ->assertSee('5.000 m²')
+                ->assertSee('0,5 ha')
                 ->assertSee('Asignación de Lote LOT-PROPIO')
                 ->assertDontSee('Superficie referencial')
                 ->assertDontSee('Distribución de lotes pendiente');
@@ -91,7 +91,7 @@ class MyParticipationTest extends TestCase
                 ->assertSee('Mis terrenos')
                 ->assertSee('Superficie de lotes')
                 ->assertSee('LOT-PROPIO')
-                ->assertSee('10.000 m²');
+                ->assertSee('1 ha');
         }
 
         $page->assertDontSee('LOT-AJENO');

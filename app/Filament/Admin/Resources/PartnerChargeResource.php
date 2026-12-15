@@ -129,7 +129,7 @@ class PartnerChargeResource extends Resource
                         TextEntry::make('distribution_snapshot.base')->label('Base individual congelada')->placeholder('-'),
                         TextEntry::make('distribution_snapshot.total_base')->label('Total elegible congelado')->placeholder('-'),
                         TextEntry::make('distribution_snapshot.quantity')->label('Acciones al emitir')->placeholder('-'),
-                        TextEntry::make('distribution_snapshot.equivalent_square_meters')->label('Superficie equivalente al emitir (m²)')->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::format($state))->placeholder('-'),
+                        TextEntry::make('distribution_snapshot.equivalent_square_meters')->label('Superficie equivalente al emitir (ha)')->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::formatHectares($state))->placeholder('-'),
                     ]),
                 Section::make('Recaudaciones aplicados')
                     ->columns(1)

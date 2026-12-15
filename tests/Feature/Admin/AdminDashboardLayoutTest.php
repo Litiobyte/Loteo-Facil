@@ -92,7 +92,7 @@ class AdminDashboardLayoutTest extends TestCase
         PartnerCharge::factory()->create(['propietario_id' => $active->id, 'status' => ChargeStatus::Pending->value]);
 
         $this->assertSame('1', $this->statValue(TotalOwnersStatWidget::class));
-        $this->assertSame('1.600 m²', $this->statValue(AssignedAreaStatWidget::class));
+        $this->assertSame('0,16 ha', $this->statValue(AssignedAreaStatWidget::class));
     }
 
     public function test_dashboard_assigned_area_in_mixed_mode_adds_sold_active_lots_once(): void
@@ -111,7 +111,7 @@ class AdminDashboardLayoutTest extends TestCase
         $owner->lotes()->attach($lot->id, ['status' => 'active', 'assigned_at' => now()]);
 
         $this->assertSame('1', $this->statValue(TotalOwnersStatWidget::class));
-        $this->assertSame('2.000 m²', $this->statValue(AssignedAreaStatWidget::class));
+        $this->assertSame('0,2 ha', $this->statValue(AssignedAreaStatWidget::class));
     }
 
     public function test_secondary_dashboard_cards_are_hidden_for_owner_role(): void

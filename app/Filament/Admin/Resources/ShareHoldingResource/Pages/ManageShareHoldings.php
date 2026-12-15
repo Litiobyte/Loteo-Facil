@@ -57,8 +57,8 @@ class ManageShareHoldings extends ManageRecords
                 TextColumn::make('rut')->label('RUT')->searchable()->sortable(),
                 TextColumn::make('active_quantity')->label('Acciones vigentes')->default('0')
                     ->formatStateUsing(fn ($state): string => ShareHolding::displayQuantity((string) $state))->sortable(),
-                TextColumn::make('active_area')->label('Superficie equivalente m²')->default('0')
-                    ->formatStateUsing(fn ($state): ?string => ChileanNumber::format($state))->sortable(),
+                TextColumn::make('active_area')->label('Superficie equivalente (ha)')->default('0')
+                    ->formatStateUsing(fn ($state): ?string => ChileanNumber::formatHectares($state))->sortable(),
                 TextColumn::make('last_acquisition')->label('Última adquisición')->date()->placeholder('Desconocida')->sortable(),
                 TextColumn::make('contribution_total')->label('Total de aportes')->money('CLP', locale: 'es_CL')->placeholder('No informado')->sortable(),
                 TextColumn::make('informacion')->label('Estado de información')->badge()

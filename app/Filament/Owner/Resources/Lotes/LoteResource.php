@@ -56,11 +56,8 @@ class LoteResource extends Resource
                     ->label('Estado')
                     ->badge(),
                 TextColumn::make('metros_cuadrados')
-                    ->label('m²')
-                    ->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::format($state)),
-                TextColumn::make('hectareas')
-                    ->label('Hectareas')
-                    ->formatStateUsing(fn ($state): string => number_format((float) $state, 2, ',', '.').' ha'),
+                    ->label('Superficie (ha)')
+                    ->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::formatHectares($state)),
                 TextColumn::make('etapa.nombre')
                     ->label('Etapa'),
                 TextColumn::make('valor_lote')

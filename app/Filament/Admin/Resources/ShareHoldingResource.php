@@ -241,7 +241,7 @@ class ShareHoldingResource extends Resource
             TextColumn::make('quantity')->label('Acciones')
                 ->formatStateUsing(fn (string $state): string => ShareHolding::displayQuantity($state)),
             TextColumn::make('square_meters_per_share')->label('m² por acción (adquisición)')->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::format($state)),
-            TextColumn::make('equivalent_area')->label('Superficie equivalente m²')->state(fn (ShareHolding $record): string => $record->equivalentSquareMeters())->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::format($state)),
+            TextColumn::make('equivalent_area')->label('Superficie equivalente (ha)')->state(fn (ShareHolding $record): string => $record->equivalentSquareMeters())->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::formatHectares($state)),
             TextColumn::make('acquired_at')->label('Adquisición')->date()->placeholder('Desconocida'),
             TextColumn::make('status')->label('Estado')->badge(),
         ])->filters([

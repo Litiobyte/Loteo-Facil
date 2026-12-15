@@ -20,11 +20,7 @@
                         </div>
                         <div>
                             <dt>Superficie</dt>
-                            <dd>{{ \App\Support\ChileanNumber::format($lote->metros_cuadrados) }} m²</dd>
-                        </div>
-                        <div>
-                            <dt>Hectáreas</dt>
-                            <dd>{{ number_format((float) $lote->hectareas, 2, ',', '.') }} ha</dd>
+                            <dd>{{ \App\Support\ChileanNumber::formatHectares($lote->metros_cuadrados) }}</dd>
                         </div>
                     </dl>
 

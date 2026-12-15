@@ -58,8 +58,8 @@
 
     @php
         $modeLabel = $usesShares && $usesLots ? 'Acciones y lotes' : ($usesShares ? 'Solo acciones' : 'Solo lotes');
-        $sharesArea = ChileanNumber::format($shares['square_meters']);
-        $lotArea = ChileanNumber::format($lotSquareMeters);
+        $sharesArea = ChileanNumber::formatHectares($shares['square_meters']);
+        $lotArea = ChileanNumber::formatHectares($lotSquareMeters);
     @endphp
 
     <div class="mp-page">
@@ -74,7 +74,7 @@
                 </article>
                 <article class="mp-stat">
                     <div class="mp-stat-top"><span>Superficie referencial</span><span class="mp-stat-icon"><x-filament::icon icon="heroicon-o-arrows-pointing-out" /></span></div>
-                    <p class="mp-number">{{ $sharesArea }} m²</p>
+                    <p class="mp-number">{{ $sharesArea }}</p>
                     <p class="mp-small">Equivalencia informada</p>
                 </article>
             @endif
@@ -86,7 +86,7 @@
                 </article>
                 <article class="mp-stat">
                     <div class="mp-stat-top"><span>Superficie de lotes</span><span class="mp-stat-icon"><x-filament::icon icon="heroicon-o-map" /></span></div>
-                    <p class="mp-number">{{ $lotArea }} m²</p>
+                    <p class="mp-number">{{ $lotArea }}</p>
                     <p class="mp-small">Superficie total asignada</p>
                 </article>
             @endif
@@ -102,7 +102,7 @@
         @if ($usesShares && ! $usesLots)
             <div class="mp-notice mp-info"><span><x-filament::icon icon="heroicon-o-information-circle" /></span><div><b>Distribución de lotes pendiente.</b><br>Tu participación está registrada en acciones. La equivalencia en superficie es referencial y no implica que existan lotes asignados.</div></div>
         @elseif ($usesShares)
-            <div class="mp-notice mp-info"><span><x-filament::icon icon="heroicon-o-information-circle" /></span><div><b>Acciones y lotes son registros independientes.</b><br>La superficie referencial de tus acciones no debe compararse ni restarse automáticamente de los {{ $lotArea }} m² asignados en lotes.</div></div>
+            <div class="mp-notice mp-info"><span><x-filament::icon icon="heroicon-o-information-circle" /></span><div><b>Acciones y lotes son registros independientes.</b><br>La superficie referencial de tus acciones no debe compararse ni restarse automáticamente de los {{ $lotArea }} asignados en lotes.</div></div>
         @endif
 
         @if ($usesShares)
@@ -116,7 +116,7 @@
                 <div class="mp-panel-body">
                     <dl class="mp-kvs">
                         <div class="mp-kv"><dt>Acciones registradas</dt><dd>{{ ShareHolding::displayQuantity($shares['quantity']) }}</dd></div>
-                        <div class="mp-kv"><dt>Superficie referencial</dt><dd>{{ $sharesArea }} m²</dd></div>
+                        <div class="mp-kv"><dt>Superficie referencial</dt><dd>{{ $sharesArea }}</dd></div>
                     </dl>
                 </div>
             </section>
@@ -132,7 +132,7 @@
                                 <div class="mp-lot-icon"><x-filament::icon icon="heroicon-o-map" /></div>
                                 <div class="mp-lot-info">
                                     <b>{{ $lote->codigo }}</b>
-                                    <p>{{ $lote->etapa?->nombre ?? 'Sin etapa' }} · {{ ChileanNumber::format($lote->metros_cuadrados) }} m²</p>
+                                    <p>{{ $lote->etapa?->nombre ?? 'Sin etapa' }} · {{ ChileanNumber::formatHectares($lote->metros_cuadrados) }}</p>
                                     <span class="mp-tag">{{ $lote->estado ?? 'Asignado' }}</span>
                                 </div>
                                 <a class="mp-btn" href="{{ LoteResource::getUrl('view', ['record' => $lote]) }}">Ver detalle</a>
@@ -161,7 +161,7 @@
                                             <td>{{ Carbon::parse($row->assigned_at)->format('d/m/Y') }}</td>
                                             <td>Asignación de Lote {{ $row->codigo }}</td>
                                             <td>Lotes</td>
-                                            <td>{{ ChileanNumber::format($row->metros_cuadrados) }} m² asignados</td>
+                                            <td>{{ ChileanNumber::formatHectares($row->metros_cuadrados) }} asignados</td>
                                         </tr>
                                     @endif
                                     @if ($row->unassigned_at)
@@ -169,7 +169,7 @@
                                             <td>{{ Carbon::parse($row->unassigned_at)->format('d/m/Y') }}</td>
                                             <td>Retiro de Lote {{ $row->codigo }}</td>
                                             <td>Lotes</td>
-                                            <td>{{ ChileanNumber::format($row->metros_cuadrados) }} m² liberados</td>
+                                            <td>{{ ChileanNumber::formatHectares($row->metros_cuadrados) }} liberados</td>
                                         </tr>
                                     @endif
                                 @empty

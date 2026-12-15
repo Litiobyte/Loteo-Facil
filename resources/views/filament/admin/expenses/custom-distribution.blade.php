@@ -320,13 +320,13 @@
                 </div>
                 <div class="ced-scroll">
                     <table class="ced-table">
-                        <thead><tr><th style="width:36px"></th><th>Socio / RUT</th><th class="ced-num" x-text="method==='hectares' ? 'Hectáreas' : (method==='area' ? 'Sup. eq. (m²)' : 'Acciones')"></th></tr></thead>
+                        <thead><tr><th style="width:36px"></th><th>Socio / RUT</th><th class="ced-num" x-text="method==='hectares' ? 'Hectáreas' : (method==='area' ? 'Sup. eq. (ha)' : 'Acciones')"></th></tr></thead>
                         <tbody>
                                                         <template x-for="m in filteredMembers" :key="m.id">
                                 <tr class="ced-row-selectable" x-on:click="if (! $event.target.closest('input,button,a,label,select,textarea')) toggle(m.id, !isMarked(m.id))">
                                     <td><input type="checkbox" :checked="isMarked(m.id)" x-on:change="toggle(m.id, $event.target.checked)" x-on:click.stop :aria-label="m.name"></td>
                                     <td><div x-text="m.name"></div><small class="ced-muted" x-text="m.rut || ''"></small></td>
-                                    <td class="ced-num" x-text="(method==='hectares' ? Number(m.hectares||0) : (method==='area' ? Number(m.area||0) : Number(m.shares||0))).toLocaleString('es-CL', {maximumFractionDigits:4})"></td>
+                                    <td class="ced-num" x-text="(method==='hectares' ? Number(m.hectares||0) : (method==='area' ? Number(m.area||0)/10000 : Number(m.shares||0))).toLocaleString('es-CL', {maximumFractionDigits:4})"></td>
                                 </tr>
                             </template></tbody>
                     </table>
@@ -371,7 +371,7 @@
                                     <td>
                                         <div x-text="r.name"></div>
                                         <small class="ced-muted" x-show="method==='shares'" x-text="Number(r.shares||0).toLocaleString('es-CL',{maximumFractionDigits:4}) + ' acciones'"></small>
-                                        <small class="ced-muted" x-show="method==='area'" x-text="Number(r.area||0).toLocaleString('es-CL',{maximumFractionDigits:4}) + ' m² eq.'"></small>
+                                        <small class="ced-muted" x-show="method==='area'" x-text="(Number(r.area||0)/10000).toLocaleString('es-CL',{maximumFractionDigits:4}) + ' ha eq.'"></small>
                                         <small class="ced-muted" x-show="method==='hectares'" x-text="Number(r.hectares||0).toLocaleString('es-CL',{maximumFractionDigits:4}) + ' ha'"></small>
                                     </td>
                                     <td class="ced-num">

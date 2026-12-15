@@ -128,9 +128,9 @@ class ParticipationFilamentTest extends TestCase
         $holding = app(ShareHoldingService::class)->initializeHistorical($owner, '5', null, 'origin', 'Apertura', auth()->user());
         $page = Livewire::test(ViewParticipation::class, ['owner' => $owner->id])
             ->callAction('adjust', data: ['holding_id' => $holding->id, 'quantity' => '6', 'status' => 'active', 'reason' => 'Conciliado', 'operation_key' => 'adjust-page'])
-            ->assertHasNoActionErrors()->assertSee('Conciliado')->assertSee('4.800 m²')
+            ->assertHasNoActionErrors()->assertSee('Conciliado')->assertSee('0,48 ha')
             ->callAction('transfer', data: ['holding_id' => $holding->id, 'recipient_id' => $target->id, 'quantity' => '2', 'reason' => 'Cesión', 'operation_key' => 'transfer-page'])
-            ->assertHasNoActionErrors()->assertSee('Transferencia enviada')->assertSee('3.200 m²');
+            ->assertHasNoActionErrors()->assertSee('Transferencia enviada')->assertSee('0,32 ha');
         $this->assertSame('4.0000', $holding->fresh()->quantity);
         $this->assertSame('2.0000', $target->shareHoldings()->sole()->quantity);
         $this->assertDatabaseCount('share_contributions', 0);

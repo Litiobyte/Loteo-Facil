@@ -16,7 +16,7 @@
 
         <div class="ps-stats" id="participacion-actual">
             <article><label>Acciones vigentes</label><strong>{{ \App\Support\ChileanNumber::format($totals['quantity']) }}</strong><small>Participación actual</small></article>
-            <article><label>Superficie equivalente</label><strong>{{ \App\Support\ChileanNumber::format($totals['square_meters']) }} m²</strong><small>No implica asignación de un lote</small></article>
+            <article><label>Superficie equivalente</label><strong>{{ \App\Support\ChileanNumber::formatHectares($totals['square_meters']) }}</strong><small>No implica asignación de un lote</small></article>
             <article><label>Total aportado</label><strong>{{ $owner->shareContributions->isEmpty() ? 'No informado' : '$'.\App\Support\ChileanNumber::format($summary['recorded_amount']) }}</strong><small>{{ $summary['has_unknown_history'] ? 'Historial desconocido / parcial' : 'Importes registrados, no saldo de caja' }}</small></article>
             <article><label>Última adquisición</label><strong>{{ $lastDate?->format('d/m/Y') ?? 'Desconocida' }}</strong><small>Fecha de referencia conocida</small></article>
         </div>

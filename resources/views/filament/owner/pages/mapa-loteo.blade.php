@@ -16,7 +16,7 @@
                 @if ($selectedFeatureInfo)
                     <div class="mt-3 rounded-lg border p-3 dark:border-gray-700">
                         <strong>{{ $selectedFeatureInfo['codigo'] ?? $selectedFeatureInfo['name'] ?? 'Elemento' }}</strong>
-                        @if (isset($selectedFeatureInfo['metros_cuadrados'])) <p>Superficie: {{ \App\Support\ChileanNumber::format($selectedFeatureInfo['metros_cuadrados']) }} m²</p> @endif
+                        @if (isset($selectedFeatureInfo['metros_cuadrados'])) <p>Superficie: {{ \App\Support\ChileanNumber::formatHectares($selectedFeatureInfo['metros_cuadrados']) }}</p> @endif
                         @if (! empty($selectedFeatureInfo['detail_url']))
                             <a class="text-primary-600 underline" href="{{ $selectedFeatureInfo['detail_url'] }}">Ver mi estado de cuenta</a>
                         @endif

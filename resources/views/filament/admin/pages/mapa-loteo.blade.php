@@ -82,7 +82,7 @@
                             <strong>{{ $selectedFeatureInfo['codigo'] ?? $selectedFeatureInfo['name'] ?? 'Elemento' }}</strong>
                             <dl class="map-feature-details">
                                 @if (isset($selectedFeatureInfo['metros_cuadrados']))
-                                    <div><dt>Superficie</dt><dd>{{ \App\Support\ChileanNumber::format($selectedFeatureInfo['metros_cuadrados']) }} m²</dd></div>
+                                    <div><dt>Superficie</dt><dd>{{ \App\Support\ChileanNumber::formatHectares($selectedFeatureInfo['metros_cuadrados']) }}</dd></div>
                                 @endif
                                 @if (isset($selectedFeatureInfo['estado']))
                                     <div><dt>Estado</dt><dd>{{ $selectedFeatureInfo['estado'] }}</dd></div>

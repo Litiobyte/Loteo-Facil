@@ -59,7 +59,7 @@ class ViewCobro extends ViewRecord
                         TextEntry::make('distribution_snapshot.base')->label('Mi base congelada')->placeholder('-'),
                         TextEntry::make('distribution_snapshot.total_base')->label('Total elegible congelado')->placeholder('-'),
                         TextEntry::make('distribution_snapshot.quantity')->label('Mis acciones al emitir')->placeholder('-'),
-                        TextEntry::make('distribution_snapshot.equivalent_square_meters')->label('Mi superficie equivalente al emitir (m²)')->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::format($state))->placeholder('-'),
+                        TextEntry::make('distribution_snapshot.equivalent_square_meters')->label('Mi superficie equivalente al emitir (ha)')->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::formatHectares($state))->placeholder('-'),
                     ]),
                 Section::make('Orígenes del saldo consolidado')
                     ->visible(fn (PartnerCharge $record): bool => $record->charge_type === 'balance_consolidation')

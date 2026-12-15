@@ -48,7 +48,7 @@
                         <x-filament::badge>{{ $lote->estado }}</x-filament::badge>
                         <dl class="text-sm">
                             <dt class="text-gray-500">Superficie</dt>
-                            <dd>{{ \App\Support\ChileanNumber::format($lote->metros_cuadrados) }} m² · {{ number_format((float) $lote->hectareas, 2, ',', '.') }} ha</dd>
+                            <dd>{{ \App\Support\ChileanNumber::formatHectares($lote->metros_cuadrados) }}</dd>
                             <dt class="mt-2 text-gray-500">Etapa</dt>
                             <dd>{{ $lote->etapa?->nombre ?? 'Sin etapa' }}</dd>
                         </dl>

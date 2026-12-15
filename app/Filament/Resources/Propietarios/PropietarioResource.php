@@ -210,11 +210,11 @@ class PropietarioResource extends Resource
                     ->toggleable()
                     ->visible(fn (): bool => CommunitySetting::current()->usesShares())
                     ->state(fn (Propietario $record): string => $record->shareTotals()['quantity']),
-                TextColumn::make('share_area')->label('Superficie equivalente m²')
+                TextColumn::make('share_area')->label('Superficie equivalente (ha)')
                     ->toggleable()
                     ->visible(fn (): bool => CommunitySetting::current()->usesShares())
                     ->state(fn (Propietario $record): string => $record->shareTotals()['square_meters'])
-                    ->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::format($state)),
+                    ->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::formatHectares($state)),
                 TextColumn::make('nombre_completo')
                     ->label('Nombre')
                     ->sortable(['nombre', 'apellido'])
@@ -305,7 +305,7 @@ class PropietarioResource extends Resource
             ];
             if ($usesShares) {
                 $headers[] = 'Acciones vigentes';
-                $headers[] = 'Superficie equivalente m²';
+                $headers[] = 'Superficie equivalente (ha)';
             }
             if ($usesLots) {
                 $headers[] = 'N lotes asignados';
@@ -336,7 +336,7 @@ class PropietarioResource extends Resource
                 if ($usesShares) {
                     $totals = $propietario->shareTotals();
                     $row[] = $totals['quantity'];
-                    $row[] = ChileanNumber::format($totals['square_meters']);
+                    $row[] = ChileanNumber::formatHectares($totals['square_meters']);
                 }
                 if ($usesLots) {
                     $row[] = $propietario->lotes_asignados_count ?? 0;

@@ -33,7 +33,7 @@ class AssignedAreaStatWidget extends StatsOverviewWidget
             : '0';
 
         return [
-            Stat::make('Superficie equivalente (asignada)', ChileanNumber::format((string) BigDecimal::of($shareArea)->plus($lotArea)).' m²')
+            Stat::make('Superficie equivalente (asignada)', ChileanNumber::formatHectares((string) BigDecimal::of($shareArea)->plus($lotArea)))
                 ->description(match ($settings->mode) {
                     'shares' => 'Acciones vigentes',
                     'lots' => 'Lotes vendidos asignados',

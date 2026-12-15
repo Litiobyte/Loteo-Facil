@@ -27,7 +27,7 @@ class ShareContributionsStatWidget extends StatsOverviewWidget
 
             return [
                 Stat::make('Acciones vigentes', ShareHolding::displayQuantity($totals['quantity'])),
-                Stat::make('Superficie equivalente', ChileanNumber::format($totals['square_meters']).' m²')->description('No implica asignación de un lote'),
+                Stat::make('Superficie equivalente', ChileanNumber::formatHectares($totals['square_meters']))->description('No implica asignación de un lote'),
                 Stat::make('Total aportado', $owner->shareContributions->isEmpty() ? 'No informado' : '$'.ChileanNumber::format($summary['recorded_amount']))
                     ->description($summary['has_unknown_history'] ? 'Historial desconocido / parcial' : 'Importes registrados'),
                 Stat::make('Última adquisición', $owner->shareHoldings()->whereHas('movements', fn ($query) => $query->whereIn('type', ['acquire', 'historical_opening']))->max('acquired_at') ?? 'Desconocida'),
@@ -39,7 +39,7 @@ class ShareContributionsStatWidget extends StatsOverviewWidget
 
         return [
             Stat::make('Acciones vigentes', ShareHolding::displayQuantity($totals['active'])),
-            Stat::make('Superficie equivalente', ChileanNumber::format($totals['equivalent_square_meters']).' m²'),
+            Stat::make('Superficie equivalente', ChileanNumber::formatHectares($totals['equivalent_square_meters'])),
             Stat::make('Aportes registrados', '$'.ChileanNumber::format($contributionsTotal))->description('Importes conocidos, no saldo de caja'),
             Stat::make('Socios con acciones', Propietario::query()->whereHas('shareHoldings', fn ($query) => $query->where('status', 'active')->where('quantity', '>', 0))->count())
                 ->description("Socios sin información: {$ownersWithoutInformation}")->color($ownersWithoutInformation > 0 ? 'warning' : 'success'),
