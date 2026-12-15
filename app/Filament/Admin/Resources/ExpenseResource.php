@@ -61,6 +61,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 class ExpenseResource extends Resource
@@ -430,6 +431,64 @@ class ExpenseResource extends Resource
     protected static function formatMoney(float $value): string
     {
         return '$'.ChileanNumber::format((string) round($value, 2));
+    }
+
+    public static function exportExpensesCsv(Builder $query): StreamedResponse
+    {
+        $fileName = sprintf('gastos-%s.csv', now()->format('Ymd-His'));
+
+        return response()->streamDownload(function () use ($query): void {
+            $handle = fopen('php://output', 'w');
+
+            if (! $handle) {
+                return;
+            }
+
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            $headers = [
+                'ID', 'Titulo', 'Categoria', 'Proveedor', 'Monto', 'Fecha gasto', 'Vencimiento',
+                'Mensual', 'Distribucion', 'Estado', 'Pagado desde caja', 'Saldo por pagar',
+                'Pagado el', 'Distribuido el', 'Cobros generados', 'Descripcion', 'Notas',
+            ];
+            fputcsv($handle, $headers, ';', '"', '');
+
+            foreach ($query->lazy(200) as $expense) {
+                if (! $expense instanceof Expense) {
+                    continue;
+                }
+
+                $row = [
+                    $expense->id,
+                    $expense->title,
+                    $expense->category?->name ?? '',
+                    $expense->supplier?->name ?? '',
+                    number_format((float) $expense->amount, 2, ',', ''),
+                    optional($expense->expense_date)->format('d/m/Y') ?? '',
+                    optional($expense->due_date)->format('d/m/Y') ?? '',
+                    $expense->is_recurring ? 'Sí' : 'No',
+                    $expense->distribution_type?->getLabel() ?? '',
+                    $expense->status?->getLabel() ?? '',
+                    number_format((float) $expense->funded_amount, 2, ',', ''),
+                    number_format(max(0, round((float) $expense->amount - (float) $expense->funded_amount, 2)), 2, ',', ''),
+                    optional($expense->paid_at)->format('d/m/Y H:i') ?? '',
+                    optional($expense->distributed_at)->format('d/m/Y H:i') ?? '',
+                    (string) ($expense->charges_count ?? $expense->charges()->count()),
+                    $expense->description ?? '',
+                    $expense->notes ?? '',
+                ];
+
+                $row = array_map(
+                    fn (mixed $value): mixed => is_string($value) && preg_match('/^[\s]*[=+\-@]/u', $value) ? "'".$value : $value,
+                    $row,
+                );
+                fputcsv($handle, $row, ';', '"', '');
+            }
+
+            fclose($handle);
+        }, $fileName, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     public static function table(Table $table): Table
