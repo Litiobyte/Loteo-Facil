@@ -15,11 +15,46 @@ class CollectionsTrendChartWidget extends ChartWidget
 {
     protected static ?int $sort = 20;
 
-    protected ?string $heading = 'Tendencias financieras (últimos 6 meses)';
-
     protected string $view = 'filament.admin.widgets.financial-trend-chart';
 
     public string $activeTab = 'collections';
+
+    public string $period = '6';
+
+    /**
+     * @return array<string, string>
+     */
+    public function getPeriodOptions(): array
+    {
+        return [
+            '3' => '3 meses',
+            '6' => '6 meses',
+            '12' => '1 año',
+            '36' => '3 años',
+        ];
+    }
+
+    public function getHeading(): string
+    {
+        $phrase = [
+            '3' => 'últimos 3 meses',
+            '6' => 'últimos 6 meses',
+            '12' => 'último año',
+            '36' => 'últimos 3 años',
+        ][$this->period] ?? 'últimos 6 meses';
+
+        return "Tendencias financieras ({$phrase})";
+    }
+
+    public function selectPeriod(): void
+    {
+        if (! array_key_exists($this->period, $this->getPeriodOptions())) {
+            $this->period = '6';
+        }
+
+        $this->cachedData = null;
+        $this->updateChartData();
+    }
 
     protected int|string|array $columnSpan = [
         'md' => 8,
@@ -35,13 +70,13 @@ class CollectionsTrendChartWidget extends ChartWidget
             return $this->getExpensesData();
         }
 
-        $months = $this->getLastSixMonths();
+        $months = $this->getMonths((int) $this->period);
 
         $emittedByMonth = PartnerCharge::query()
             ->whereNotNull('due_date')
             ->whereBetween('due_date', [
                 $months[0]['start']->copy()->startOfDay(),
-                $months[5]['end']->copy()->endOfDay(),
+                $months[count($months) - 1]['end']->copy()->endOfDay(),
             ])
             ->selectRaw($this->monthKeyExpression('due_date').' as month_key')
             ->selectRaw('COALESCE(SUM(amount), 0) as total_amount')
@@ -52,7 +87,7 @@ class CollectionsTrendChartWidget extends ChartWidget
             ->join('collections', 'collections.id', '=', 'collection_allocations.collection_id')
             ->whereBetween('collections.collection_date', [
                 $months[0]['start']->copy()->startOfDay(),
-                $months[5]['end']->copy()->endOfDay(),
+                $months[count($months) - 1]['end']->copy()->endOfDay(),
             ])
             ->selectRaw($this->monthKeyExpression('collections.collection_date').' as month_key')
             ->selectRaw('COALESCE(SUM(collection_allocations.amount), 0) as total_amount')
@@ -104,9 +139,9 @@ class CollectionsTrendChartWidget extends ChartWidget
 
     private function getExpensesData(): array
     {
-        $months = $this->getLastSixMonths();
+        $months = $this->getMonths((int) $this->period);
         $start = $months[0]['start']->copy()->startOfDay();
-        $end = $months[5]['end']->copy()->endOfDay();
+        $end = $months[count($months) - 1]['end']->copy()->endOfDay();
 
         $expensesByMonth = Expense::query()
             ->where('status', '!=', ExpenseStatus::Cancelled->value)
@@ -160,12 +195,13 @@ class CollectionsTrendChartWidget extends ChartWidget
     /**
      * @return array<int, array{key: string, label: string, start: Carbon, end: Carbon}>
      */
-    private function getLastSixMonths(): array
+    private function getMonths(int $monthsCount): array
     {
-        $start = now()->subMonths(5)->startOfMonth();
+        $monthsCount = max(1, min($monthsCount, 36));
+        $start = now()->subMonths($monthsCount - 1)->startOfMonth();
         $months = [];
 
-        for ($i = 0; $i < 6; $i++) {
+        for ($i = 0; $i < $monthsCount; $i++) {
             $current = $start->copy()->addMonths($i);
 
             $months[] = [

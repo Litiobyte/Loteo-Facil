@@ -350,6 +350,47 @@ class AdminCollectionsWidgetsTest extends TestCase
         $chart->call('selectTab', 'collections')->assertSet('activeTab', 'collections');
     }
 
+    public function test_financial_trend_chart_period_selector_changes_months_and_heading(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin);
+
+        $chart = Livewire::test(CollectionsTrendChartWidget::class)
+            ->assertSet('period', '6')
+            ->assertSee('3 meses')
+            ->assertSee('6 meses')
+            ->assertSee('1 año')
+            ->assertSee('3 años');
+
+        $this->assertSame('Tendencias financieras (últimos 6 meses)', $chart->instance()->getHeading());
+
+        $data = $this->invokeProtectedMethod($chart->instance(), 'getData');
+        $this->assertCount(6, $data['labels']);
+
+        $chart->set('period', '12')
+            ->call('selectPeriod')
+            ->assertSet('period', '12');
+
+        $this->assertSame('Tendencias financieras (último año)', $chart->instance()->getHeading());
+
+        $data = $this->invokeProtectedMethod($chart->instance(), 'getData');
+        $this->assertCount(12, $data['labels']);
+        $this->assertCount(12, $data['datasets'][0]['data']);
+
+        $chart->set('period', '36')
+            ->call('selectPeriod')
+            ->assertSet('period', '36');
+
+        $data = $this->invokeProtectedMethod($chart->instance(), 'getData');
+        $this->assertCount(36, $data['labels']);
+
+        $chart->set('period', '9')
+            ->call('selectPeriod')
+            ->assertSet('period', '6');
+    }
+
     public function test_morosidad_uses_active_owners_with_active_sold_lots_only(): void
     {
         $admin = User::factory()->create();
