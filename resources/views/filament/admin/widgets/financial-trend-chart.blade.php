@@ -53,6 +53,7 @@
                     type: @js($this->getType()),
                 })"
                 class="fi-wi-chart-canvas-ctn"
+                style="height: 400px"
             >
                 <canvas x-ref="canvas" style="width: 100%; height: 100%; max-height: 100%"></canvas>
                 <span x-ref="backgroundColorElement" class="fi-wi-chart-bg-color"></span>
