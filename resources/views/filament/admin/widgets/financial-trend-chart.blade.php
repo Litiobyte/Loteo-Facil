@@ -33,6 +33,14 @@
             >
                 Gastos vs egresos
             </x-filament::tabs.item>
+            <x-filament::tabs.item
+                id="financial-tab-cumulative"
+                :active="$activeTab === 'cumulative'"
+                wire:click="selectTab('cumulative')"
+                aria-controls="financial-chart-panel"
+            >
+                Gastos acumulados
+            </x-filament::tabs.item>
         </x-filament::tabs>
 
         <div

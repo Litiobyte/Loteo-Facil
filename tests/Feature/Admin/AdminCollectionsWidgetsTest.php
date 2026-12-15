@@ -335,6 +335,7 @@ class AdminCollectionsWidgetsTest extends TestCase
         $chart = Livewire::test(CollectionsTrendChartWidget::class)
             ->assertSee('Cobros vs recuperación')
             ->assertSee('Gastos vs egresos')
+            ->assertSee('Gastos acumulados')
             ->call('selectTab', 'expenses')
             ->assertSet('activeTab', 'expenses')
             ->assertDispatched('updateChartData')
@@ -348,6 +349,61 @@ class AdminCollectionsWidgetsTest extends TestCase
 
         $chart->call('selectTab', 'invalid')->assertSet('activeTab', 'expenses');
         $chart->call('selectTab', 'collections')->assertSet('activeTab', 'collections');
+    }
+
+    public function test_financial_trend_cumulative_tab_accumulates_expenses_within_selected_period(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $thisMonth = now()->startOfMonth()->addDays(2);
+        $lastMonth = now()->startOfMonth()->subMonthsNoOverflow(1)->addDays(2);
+        $twoAgo = now()->startOfMonth()->subMonthsNoOverflow(2)->addDays(2);
+
+        Expense::factory()->registered()->create([
+            'amount' => 300000,
+            'expense_date' => $twoAgo->toDateString(),
+            'due_date' => $twoAgo->toDateString(),
+        ]);
+        Expense::factory()->registered()->create([
+            'amount' => 200000,
+            'expense_date' => $lastMonth->toDateString(),
+            'due_date' => $lastMonth->toDateString(),
+        ]);
+        Expense::factory()->registered()->create([
+            'amount' => 100000,
+            'expense_date' => $thisMonth->toDateString(),
+            'due_date' => $thisMonth->toDateString(),
+        ]);
+        // Cancelado y fuera del período no deben sumar.
+        Expense::factory()->create([
+            'status' => ExpenseStatus::Cancelled->value,
+            'amount' => 99000,
+            'expense_date' => $thisMonth->toDateString(),
+            'due_date' => $thisMonth->toDateString(),
+        ]);
+
+        $this->actingAs($admin);
+
+        $chart = Livewire::test(CollectionsTrendChartWidget::class)
+            ->call('selectTab', 'cumulative')
+            ->assertSet('activeTab', 'cumulative')
+            ->assertOk();
+
+        $data = $this->invokeProtectedMethod($chart->instance(), 'getData');
+
+        $this->assertCount(1, $data['datasets']);
+        $this->assertSame('Gastos acumulados', $data['datasets'][0]['label']);
+
+        $labels = $data['labels'];
+        $monthIndex = array_search($thisMonth->translatedFormat('M y'), $labels, true);
+        $lastIndex = array_search($lastMonth->translatedFormat('M y'), $labels, true);
+        $twoAgoIndex = array_search($twoAgo->translatedFormat('M y'), $labels, true);
+
+        $this->assertNotFalse($twoAgoIndex);
+        $this->assertSame(300000.0, $data['datasets'][0]['data'][$twoAgoIndex]);
+        $this->assertSame(500000.0, $data['datasets'][0]['data'][$lastIndex]);
+        $this->assertSame(600000.0, $data['datasets'][0]['data'][$monthIndex]);
     }
 
     public function test_financial_trend_chart_period_selector_changes_months_and_heading(): void
