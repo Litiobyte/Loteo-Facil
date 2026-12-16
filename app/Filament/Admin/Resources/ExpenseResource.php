@@ -497,28 +497,19 @@ class ExpenseResource extends Resource
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['category', 'supplier'])->withCount(['charges', 'children']))
             ->defaultSort('expense_date', 'desc')
             ->columns(AdminTableColumns::contentSized([
-                TextColumn::make('is_recurring')
-                    ->label('Mensual')
-                    ->toggleable()
-                    ->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'Mensual' : 'Único')
-                    ->color('gray'),
                 TextColumn::make('title')
-                    ->label('Título')
+                    ->label('Gasto')
                     ->toggleable()
-                    ->searchable()
-                    ->sortable(),
-                TextColumn::make('category.name')
-                    ->label('Categoría')
-                    ->toggleable()
-                    ->searchable()
-                    ->sortable(),
-                TextColumn::make('supplier.name')
-                    ->label('Proveedor')
-                    ->placeholder('Sin proveedor')
                     ->searchable()
                     ->sortable()
-                    ->toggleable(),
+                    ->description(fn (Expense $record): ?string => $record->category?->name)
+                    ->icon(fn (Expense $record): ?string => $record->is_recurring ? 'heroicon-m-arrow-path' : null)
+                    ->iconColor('gray'),
+                TextColumn::make('expense_date')
+                    ->label('Fecha gasto')
+                    ->toggleable()
+                    ->date('d/m/Y')
+                    ->sortable(),
                 TextColumn::make('amount')
                     ->label('Monto')
                     ->toggleable()
@@ -528,100 +519,121 @@ class ExpenseResource extends Resource
                         Sum::make()
                             ->money('CLP', locale: 'es_CL'),
                     ),
-                TextColumn::make('expense_date')
-                    ->label('Fecha gasto')
-                    ->toggleable()
-                    ->date('d/m/Y')
-                    ->sortable(),
-                TextColumn::make('due_date')
-                    ->label('Vencimiento')
-                    ->toggleable()
-                    ->date('d/m/Y')
-                    ->sortable(),
                 TextColumn::make('distribution_type')
-                    ->label('Distribución')
+                    ->label('Método de distribución')
                     ->toggleable()
-                    ->badge()
                     ->formatStateUsing(fn (ExpenseDistributionType|string|null $state): string => match ($state instanceof ExpenseDistributionType ? $state : ExpenseDistributionType::from((string) $state)) {
                         ExpenseDistributionType::EqualByPartner => 'Partes iguales',
                         ExpenseDistributionType::ProportionalByHectares => 'Por hectáreas',
                         ExpenseDistributionType::Manual => 'Personalizada',
                         ExpenseDistributionType::ProportionalByShares => 'Por acciones',
                         ExpenseDistributionType::ProportionalByEquivalentArea => 'Por superficie equivalente',
-                    })
-                    ->color(fn (ExpenseDistributionType|string|null $state): string => match ($state instanceof ExpenseDistributionType ? $state : ExpenseDistributionType::from((string) $state)) {
-                        ExpenseDistributionType::EqualByPartner => 'info',
-                        ExpenseDistributionType::ProportionalByHectares => 'warning',
-                        ExpenseDistributionType::Manual => 'gray',
-                        ExpenseDistributionType::ProportionalByShares, ExpenseDistributionType::ProportionalByEquivalentArea => 'success',
                     }),
-                TextColumn::make('status')
-                    ->label('Estado')
+                TextColumn::make('distribution_state')
+                    ->label('Estado de distribución')
                     ->toggleable()
                     ->badge()
-                    ->formatStateUsing(fn (ExpenseStatus|string|null $state): string => match ($state instanceof ExpenseStatus ? $state : ExpenseStatus::from((string) $state)) {
-                        ExpenseStatus::Registered => 'Registrado',
-                        ExpenseStatus::Distributed => 'Distribuido',
-                        ExpenseStatus::Paid => 'Pagado',
-                        ExpenseStatus::Cancelled => 'Cancelado',
+                    ->state(fn (Expense $record): string => match (true) {
+                        $record->status === ExpenseStatus::Cancelled => 'cancelled',
+                        in_array($record->status, [ExpenseStatus::Distributed, ExpenseStatus::Paid], true) => 'distributed',
+                        $record->expense_date->gt(today()) => 'scheduled',
+                        default => 'pending',
                     })
-                    ->color(fn (ExpenseStatus|string|null $state): string => match ($state instanceof ExpenseStatus ? $state : ExpenseStatus::from((string) $state)) {
-                        ExpenseStatus::Registered => 'info',
-                        ExpenseStatus::Distributed => 'success',
-                        ExpenseStatus::Paid => 'primary',
-                        ExpenseStatus::Cancelled => 'danger',
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'cancelled' => 'Cancelado',
+                        'distributed' => 'Distribuido',
+                        'scheduled' => 'Programado',
+                        default => 'Por distribuir',
+                    })
+                    ->color(fn (string $state): string => match ($state) {
+                        'cancelled' => 'danger',
+                        'distributed' => 'success',
+                        'scheduled' => 'gray',
+                        default => 'warning',
                     }),
+                TextColumn::make('charges_count')
+                    ->label('Cobros generados')
+                    ->formatStateUsing(fn ($state): string => $state > 0 ? "{$state} cobros" : 'Sin cobros')
+                    ->toggleable(isToggledHiddenByDefault: false),
+                TextColumn::make('payment_state')
+                    ->label('Estado de pago')
+                    ->toggleable()
+                    ->badge()
+                    ->state(function (Expense $record): string {
+                        if ($record->status === ExpenseStatus::Cancelled) {
+                            return 'cancelled';
+                        }
+
+                        $amount = round((float) $record->amount, 2);
+                        $funded = round((float) $record->funded_amount, 2);
+
+                        if ($funded >= $amount - 0.004) {
+                            return 'paid';
+                        }
+
+                        if ($funded > 0) {
+                            return 'partial';
+                        }
+
+                        if ($record->status === ExpenseStatus::Registered && $record->expense_date->gt(today())) {
+                            return 'not_due';
+                        }
+
+                        return 'pending';
+                    })
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'cancelled' => 'Cancelado',
+                        'paid' => 'Pagado',
+                        'partial' => 'Parcial',
+                        'not_due' => 'No exigible',
+                        default => 'Pendiente',
+                    })
+                    ->color(fn (string $state): string => match ($state) {
+                        'cancelled', 'not_due' => 'gray',
+                        'paid' => 'success',
+                        'partial' => 'info',
+                        default => 'warning',
+                    })
+                    ->description(function (Expense $record): ?string {
+                        if ($record->status === ExpenseStatus::Cancelled) {
+                            return null;
+                        }
+
+                        $amount = round((float) $record->amount, 2);
+                        $funded = round((float) $record->funded_amount, 2);
+                        $balance = round($amount - $funded, 2);
+
+                        if ($funded <= 0 || $balance <= 0.004) {
+                            return null;
+                        }
+
+                        return 'Saldo $'.number_format($balance, 0, ',', '.');
+                    }),
+                TextColumn::make('supplier.name')
+                    ->label('Proveedor')
+                    ->placeholder('Sin proveedor')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('due_date')
+                    ->label('Vencimiento')
+                    ->date('d/m/Y')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('funded_amount')
+                    ->label('Pagado desde caja')
+                    ->money('CLP', locale: 'es_CL')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('paid_at')
                     ->label('Pagado el')
                     ->dateTime('d/m/Y H:i')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('funded_amount')
-                    ->label('Pagado desde caja')
-                    ->toggleable()
-                    ->money('CLP', locale: 'es_CL')
-                    ->sortable(),
-                TextColumn::make('pending_funding')
-                    ->label('Saldo por pagar')
-                    ->toggleable()
-                    ->state(fn (Expense $record): float => max(0, round((float) $record->amount - (float) $record->funded_amount, 2)))
-                    ->money('CLP', locale: 'es_CL')
-                    ->sortable(),
-                TextColumn::make('charges_count')
-                    ->label('Cobros generados')
-                    ->badge()
-                    ->color('info')
-                    ->formatStateUsing(fn ($state): string => $state > 0 ? "{$state} cobros" : 'Sin cobros')
-                    ->toggleable(isToggledHiddenByDefault: false),
                 TextColumn::make('distributed_at')
                     ->label('Distribuido el')
                     ->dateTime('d/m/Y H:i')
                     ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('recurrence_hint')
-                    ->label('Recurrencia')
-                    ->state(function (Expense $record): ?string {
-                        $categoryName = mb_strtolower((string) $record->category?->name);
-                        $notes = mb_strtolower((string) $record->notes);
-
-                        $isLikelyRecurringCategory = in_array($categoryName, [
-                            'contador',
-                            'administración',
-                            'administracion',
-                            'software',
-                        ], true);
-
-                        $hasRecurringKeyword = str_contains($notes, 'mensual')
-                            || str_contains($notes, 'recurrente');
-
-                        if (! $isLikelyRecurringCategory && ! $hasRecurringKeyword) {
-                            return null;
-                        }
-
-                        return 'Probable recurrente';
-                    })
-                    ->badge()
-                    ->color('warning')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->label('Creado')
@@ -635,6 +647,54 @@ class ExpenseResource extends Resource
                     ->relationship('category', 'name')
                     ->searchable()
                     ->preload(),
+                SelectFilter::make('distribution_state')
+                    ->label('Estado de distribución')
+                    ->options([
+                        'distributed' => 'Distribuidos',
+                        'pending' => 'Por distribuir',
+                        'scheduled' => 'Programados',
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return match ($data['value'] ?? null) {
+                            'distributed' => $query->whereIn('status', [
+                                ExpenseStatus::Distributed->value,
+                                ExpenseStatus::Paid->value,
+                            ]),
+                            'pending' => $query
+                                ->where('status', ExpenseStatus::Registered->value)
+                                ->whereDate('expense_date', '<=', today()),
+                            'scheduled' => $query
+                                ->where('status', ExpenseStatus::Registered->value)
+                                ->whereDate('expense_date', '>', today()),
+                            default => $query,
+                        };
+                    }),
+                SelectFilter::make('payment_state')
+                    ->label('Estado de pago')
+                    ->options([
+                        'paid' => 'Pagados',
+                        'partial' => 'Parciales',
+                        'pending' => 'Pendientes',
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return match ($data['value'] ?? null) {
+                            'paid' => $query->where(function (Builder $query): Builder {
+                                $query->where('status', ExpenseStatus::Paid->value)
+                                    ->orWhereRaw('funded_amount >= amount');
+                            }),
+                            'partial' => $query
+                                ->where('status', '!=', ExpenseStatus::Cancelled->value)
+                                ->whereRaw('funded_amount > 0')
+                                ->whereRaw('funded_amount < amount'),
+                            'pending' => $query
+                                ->whereRaw('funded_amount <= 0')
+                                ->whereIn('status', [
+                                    ExpenseStatus::Registered->value,
+                                    ExpenseStatus::Distributed->value,
+                                ]),
+                            default => $query,
+                        };
+                    }),
                 SelectFilter::make('status')
                     ->label('Estado')
                     ->multiple()
