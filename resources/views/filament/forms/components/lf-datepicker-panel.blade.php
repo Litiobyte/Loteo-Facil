@@ -71,7 +71,7 @@
     </div>
 @endif
 
-<div class="lf-dp-calendars">
+<div class="lf-dp-calendars {{ $isRange ? 'lf-dp-calendars-range' : 'lf-dp-calendars-single' }}">
     <div class="lf-dp-calendar">
         <div class="lf-dp-header">
             <button type="button" class="lf-dp-nav" aria-label="<?= e(__('datepickers.previous_year')) ?>" x-on:click="shiftMonth(-12)" x-bind:disabled="! canShiftMonth(-12)">

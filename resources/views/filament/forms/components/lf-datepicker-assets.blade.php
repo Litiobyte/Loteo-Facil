@@ -30,6 +30,13 @@
         bottom: calc(100% + 6px);
     }
 
+    /* Modo range: dos calendarios completos lado a lado (cada uno con el
+       ancho del panel single). En viewports angostos el max-width recorta
+       y la media query apila. */
+    .lf-dp-panel-range {
+        min-width: 34rem;
+    }
+
     .lf-dp-shortcuts,
     .lf-dp-presets {
         display: flex;
@@ -118,8 +125,19 @@
 
     .lf-dp-calendars {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.75rem;
+    }
+
+    /* Modo single: un calendario ocupa todo el ancho del panel (el header
+       necesita espacio para el nombre del mes y el año completos). */
+    .lf-dp-calendars-single {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Modo range: dos meses lado a lado; en pantallas angostas se apilan
+       (ambos meses siempre visibles). */
+    .lf-dp-calendars-range {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .lf-dp-calendar {
@@ -187,11 +205,12 @@
     }
 
     .lf-dp-month-select {
-        flex: 1 1 auto;
+        flex: 1 1 0;
     }
 
+    /* El año nunca se comprime: siempre legible. */
     .lf-dp-year-select {
-        flex: 0 1 4.5rem;
+        flex: 0 0 4.25rem;
     }
 
     .lf-dp-month-select:hover,
@@ -414,12 +433,8 @@
     }
 
     @media (max-width: 639px) {
-        .lf-dp-calendars {
+        .lf-dp-calendars-range {
             grid-template-columns: minmax(0, 1fr);
-        }
-
-        .lf-dp-calendar-second {
-            display: none;
         }
     }
 
