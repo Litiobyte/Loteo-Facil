@@ -7,7 +7,7 @@
         position: absolute;
         top: calc(100% + 6px);
         left: 0;
-        z-index: 60;
+        z-index: 70;
         min-width: 17rem;
         max-width: min(40rem, calc(100vw - 2rem));
         padding: 0.625rem;
@@ -16,6 +16,13 @@
         border: 1px solid var(--lf-border, #dce5df);
         border-radius: var(--lf-radius-md, 10px);
         box-shadow: 0 10px 24px rgb(11 46 87 / 12%), var(--lf-shadow-card, 0 2px 10px rgb(11 46 87 / 5%));
+    }
+
+    /* El wrapper del input es el ancla del panel absoluto: sin esto, si ningún
+       ancestro está posicionado, el panel se ancla al documento y aparece
+       corrido o al final de la página. */
+    .lf-dp {
+        position: relative;
     }
 
     .lf-dp-panel-up {
