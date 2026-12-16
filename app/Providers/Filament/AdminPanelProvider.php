@@ -13,6 +13,7 @@ use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Http\Middleware\EnsureUserIsNotBlocked;
 use App\Models\CommunitySetting;
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -22,6 +23,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Support\Enums\Width;
+use Filament\Tables\Table;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -33,6 +35,18 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
 {
+    public function boot(): void
+    {
+        // Los filtros de todas las tablas del panel admin se muestran en un modal de 2 columnas.
+        Table::configureUsing(function (Table $table): void {
+            if (Filament::getCurrentPanel()?->getId() !== 'admin') {
+                return;
+            }
+
+            $table->filtersFormColumns(2);
+        });
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel

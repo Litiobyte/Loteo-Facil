@@ -19,6 +19,7 @@ use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Filament\Admin\Resources\PartnerChargeResource\Pages\ListPartnerCharges;
 use App\Filament\Admin\Resources\ShareHoldingResource;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
+use App\Filament\Owner\Resources\Cobros\Pages\ListMisCobros;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Collection;
 use App\Models\ExpenseFundingPayment;
@@ -123,6 +124,33 @@ class FilamentAdminTableDefaultsTest extends TestCase
                 }
             }
         }
+    }
+
+    public function test_admin_tables_show_the_filters_form_in_two_columns(): void
+    {
+        foreach ([
+            ManageShareHoldings::class,
+            ListPartnerCharges::class,
+            ListCollections::class,
+            ListExpenses::class,
+        ] as $page) {
+            $table = Livewire::test($page)->assertOk()->instance()->getTable();
+
+            $this->assertSame(2, $table->getFiltersFormColumns(), $page);
+        }
+    }
+
+    public function test_owner_panel_tables_keep_the_default_single_column_filters_form(): void
+    {
+        Role::findOrCreate('propietario', 'web');
+        $propietario = Propietario::factory()->create();
+        $propietario->user->assignRole('propietario');
+        $this->actingAs($propietario->user);
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+
+        $table = Livewire::test(ListMisCobros::class)->assertOk()->instance()->getTable();
+
+        $this->assertSame(1, $table->getFiltersFormColumns());
     }
 
     public function test_expense_outflow_and_closing_tables_allow_showing_and_hiding_every_column(): void
