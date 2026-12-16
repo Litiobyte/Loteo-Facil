@@ -7,6 +7,7 @@ use App\Domain\Owners\Services\ShareContributionService;
 use App\Domain\Owners\Services\ShareHoldingService;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
 use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ViewParticipation;
+use App\Filament\Components\EnhancedDatePicker;
 use App\Filament\Forms\ChileanNumberInput;
 use App\Models\CommunitySetting;
 use App\Models\DocumentType;
@@ -17,7 +18,6 @@ use App\Support\ChileanNumber;
 use BackedEnum;
 use DomainException;
 use Filament\Actions\Action;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -198,7 +198,7 @@ class ShareHoldingResource extends Resource
                 ->visible(fn (): bool => CommunitySetting::current()->usesShares())
                 ->modalDescription('Si ya existen acciones, la cantidad debe coincidir con el total actual (incluidas inactivas). Se reutilizarán sin duplicarlas. Registre el saldo inicial antes de nuevas adquisiciones con aporte.')
                 ->schema([
-                    static::ownerField(ownerId: $ownerId), DatePicker::make('reference_date')->label('Fecha de referencia (opcional)')->maxDate(today()),
+                    static::ownerField(ownerId: $ownerId), EnhancedDatePicker::make('reference_date')->label('Fecha de referencia (opcional)')->maxDate(today()),
                     Toggle::make('unknown_amount')->label('Importe histórico desconocido')->live(),
                     ...array_map(function ($field) {
                         if ($field->getName() === 'amount') {
@@ -222,7 +222,7 @@ class ShareHoldingResource extends Resource
                 ->authorize(fn (): bool => auth()->user()?->hasAnyRole(['admin', 'super_admin']) ?? false)
                 ->visible(fn (): bool => CommunitySetting::current()->usesShares())
                 ->schema([
-                    static::ownerField(ownerId: $ownerId), DatePicker::make('acquired_at')->label('Adquisición')->default(today())->maxDate(today())->required(),
+                    static::ownerField(ownerId: $ownerId), EnhancedDatePicker::make('acquired_at')->label('Adquisición')->default(today())->maxDate(today())->required(),
                     ...static::registrationFields(),
                     ...static::receiptFields(),
                 ])

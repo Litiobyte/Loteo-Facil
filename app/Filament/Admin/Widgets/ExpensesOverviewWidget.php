@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Widgets;
 
 use App\Domain\Expenses\Enums\ExpenseStatus;
+use App\Filament\Components\DateShortcuts;
 use App\Models\Expense;
 use Filament\Widgets\Widget;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,6 +21,18 @@ class ExpensesOverviewWidget extends Widget
     public ?string $customFrom = null;
 
     public ?string $customTo = null;
+
+    /**
+     * Presets del selector de rango (resueltos server-side para el motor JS).
+     *
+     * @var array<array{label: string, from: ?string, to: ?string}>
+     */
+    public array $rangePresets = [];
+
+    public function mount(): void
+    {
+        $this->rangePresets = DateShortcuts::resolveRange(DateShortcuts::DASHBOARD_FILTERS);
+    }
 
     /**
      * Períodos disponibles con su etiqueta traducida.

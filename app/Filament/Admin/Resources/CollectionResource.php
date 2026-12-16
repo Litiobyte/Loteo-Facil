@@ -14,14 +14,16 @@ use App\Filament\Admin\Resources\CollectionResource\Pages\EditCollection;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ListCollections;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ViewCollection;
 use App\Filament\Admin\Resources\CollectionResource\RelationManagers\AllocationsRelationManager;
+use App\Filament\Components\DateShortcuts;
+use App\Filament\Components\EnhancedDatePicker;
 use App\Filament\Forms\ChileanNumberInput;
+use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Livewire\DocumentManager;
 use App\Models\Collection;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Support\AdminTableColumns;
 use App\Support\ChileanNumber;
-use App\Support\FilterDate;
 use BackedEnum;
 use DomainException;
 use Filament\Actions\Action;
@@ -32,7 +34,6 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -120,7 +121,8 @@ class CollectionResource extends Resource
                                                 'numeric' => 'El monto debe ser numérico.',
                                                 'gt' => 'El monto debe ser mayor a 0.',
                                             ]),
-                                        DatePicker::make('collection_date')
+                                        EnhancedDatePicker::make('collection_date')
+                                            ->shortcuts(DateShortcuts::PAYMENT_DATE)
                                             ->label('Fecha de pago')
                                             ->native(false)
                                             ->displayFormat('d/m/Y')
@@ -574,32 +576,9 @@ class CollectionResource extends Resource
                         CollectionMethod::Cheque->value => CollectionMethod::Cheque->getLabel(),
                         CollectionMethod::Otro->value => CollectionMethod::Otro->getLabel(),
                     ]),
-                Filter::make('collection_date_range')
+                DateRangeFilter::make('collection_date_range')
                     ->label('Rango fecha pago')
-                    ->schema([
-                        DatePicker::make('from')
-                            ->label('Desde')
-                            ->native(false)
-                            ->displayFormat('d/m/Y'),
-                        DatePicker::make('until')
-                            ->label('Hasta')
-                            ->native(false)
-                            ->displayFormat('d/m/Y'),
-                    ])
-                    ->query(function (Builder $query, array $data): Builder {
-                        $from = FilterDate::normalise($data['from'] ?? null);
-                        $until = FilterDate::normalise($data['until'] ?? null);
-
-                        return $query
-                            ->when(
-                                $from,
-                                fn (Builder $query): Builder => $query->whereDate('collection_date', '>=', $from),
-                            )
-                            ->when(
-                                $until,
-                                fn (Builder $query): Builder => $query->whereDate('collection_date', '<=', $until),
-                            );
-                    }),
+                    ->column('collection_date'),
                 Filter::make('last_month_collections')
                     ->label('Recaudaciones del mes pasado')
                     ->query(function (Builder $query): Builder {

@@ -6,6 +6,8 @@ use App\Domain\Balances\Services\CashBalanceService;
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Domain\Expenses\Services\ExpenseFundingPaymentService;
 use App\Filament\Admin\Resources\ExpenseFundingPayments\ExpenseFundingPaymentResource;
+use App\Filament\Components\DateShortcuts;
+use App\Filament\Components\EnhancedDatePicker;
 use App\Filament\Forms\ChileanNumberInput;
 use App\Filament\Forms\FinancialReceipt;
 use App\Models\ExpenseFundingPayment;
@@ -14,7 +16,6 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Checkbox;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -90,7 +91,8 @@ class FundingCollectionsRelationManager extends RelationManager
                                     ->compact()
                                     ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                                     ->schema([
-                                        DatePicker::make('payment_date')
+                                        EnhancedDatePicker::make('payment_date')
+                                            ->shortcuts(DateShortcuts::PAYMENT_DATE)
                                             ->label('Fecha de egreso')
                                             ->required()
                                             ->native(false)
@@ -170,7 +172,8 @@ class FundingCollectionsRelationManager extends RelationManager
                 EditAction::make()
                     ->visible(fn (ExpenseFundingPayment $record): bool => ! $record->is_void)
                     ->form([
-                        DatePicker::make('payment_date')
+                        EnhancedDatePicker::make('payment_date')
+                            ->shortcuts(DateShortcuts::PAYMENT_DATE)
                             ->label('Fecha de egreso')
                             ->required()
                             ->native(false)

@@ -164,8 +164,7 @@ class ExpensesListOverviewTest extends TestCase
     {
         Livewire::test(ExpensesOverviewWidget::class)
             ->set('period', 'custom')
-            ->assertSee('Desde')
-            ->assertSee('Hasta')
+            ->assertSee(__('datepickers.select_dates'))
             ->set('customFrom', $this->previousPaid->expense_date->toDateString())
             ->set('customTo', today()->toDateString())
             ->assertSee('$650.000')
@@ -351,10 +350,10 @@ class ExpensesListOverviewTest extends TestCase
             ->assertCanNotSeeTableRecords([$this->currentRegistered, $this->currentPartial]);
     }
 
-    public function test_date_range_filter_includes_boundary_days_from_filament_datetime_state(): void
+    public function test_date_range_filter_includes_boundary_days(): void
     {
-        // Filament 5 deshidrata los DatePickers como "Y-m-d H:i:s"; el límite
-        // inferior debe incluir el día 1 aunque llegue con hora.
+        // Los EnhancedDatePickers almacenan estado plano 'Y-m-d'; los límites
+        // inclusive se aplican con whereBetween sobre el rango completo.
         $firstDay = Expense::factory()->create([
             'title' => 'Gasto primer día',
             'expense_date' => '2026-01-01',
@@ -368,6 +367,17 @@ class ExpensesListOverviewTest extends TestCase
             'status' => ExpenseStatus::Registered,
         ]);
 
+        Livewire::test(ListExpenses::class)
+            ->filterTable('expense_date_range', [
+                'range' => [
+                    'from' => '2026-01-01',
+                    'to' => '2026-01-31',
+                ],
+            ])
+            ->assertCanSeeTableRecords([$firstDay, $lastDay])
+            ->assertCanNotSeeTableRecords([$this->currentRegistered]);
+
+        // Compatibilidad con estado legacy persistido (from/until plano).
         Livewire::test(ListExpenses::class)
             ->filterTable('expense_date_range', [
                 'from' => '2026-01-01 00:00:00',
@@ -388,8 +398,10 @@ class ExpensesListOverviewTest extends TestCase
 
         Livewire::test(ListExpenses::class)
             ->filterTable('expense_date_range', [
-                'from' => 'not-a-date',
-                'until' => '2026-01-31 00:00:00',
+                'range' => [
+                    'from' => 'not-a-date',
+                    'to' => '2026-01-31',
+                ],
             ])
             ->assertCanSeeTableRecords([$januaryExpense])
             ->assertCanNotSeeTableRecords([$this->currentRegistered]);

@@ -38,8 +38,13 @@
                 </div>
             </div>
             <div class="os-dates">
-                <label for="statement-from">Desde<input id="statement-from" type="date" wire:model.live="desde"></label>
-                <label for="statement-to">Hasta<input id="statement-to" type="date" wire:model.live="hasta"></label>
+                <x-lf-date-range-picker
+                    class="os-range"
+                    state-from="desde"
+                    state-to="hasta"
+                    :presets="$rangePresets"
+                    :placeholder="__('datepickers.select_dates')"
+                />
             </div>
         </section>
 

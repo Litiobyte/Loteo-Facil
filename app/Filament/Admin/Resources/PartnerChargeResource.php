@@ -8,24 +8,22 @@ use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Filament\Admin\Resources\PartnerChargeResource\Pages\ListPartnerCharges;
 use App\Filament\Admin\Resources\PartnerChargeResource\Pages\ViewPartnerCharge;
 use App\Filament\Resources\Propietarios\PropietarioResource;
+use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\PartnerCharge;
 use App\Support\AdminTableColumns;
 use App\Support\ChargeSettlementPresentation;
 use App\Support\ChileanNumber;
-use App\Support\FilterDate;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\DatePicker;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -288,32 +286,9 @@ class PartnerChargeResource extends Resource
                     ->relationship('expense', 'title')
                     ->searchable()
                     ->preload(),
-                Filter::make('due_date_range')
+                DateRangeFilter::make('due_date_range')
                     ->label('Rango de vencimiento')
-                    ->schema([
-                        DatePicker::make('from')
-                            ->label('Desde')
-                            ->native(false)
-                            ->displayFormat('d/m/Y'),
-                        DatePicker::make('until')
-                            ->label('Hasta')
-                            ->native(false)
-                            ->displayFormat('d/m/Y'),
-                    ])
-                    ->query(function (Builder $query, array $data): Builder {
-                        $from = FilterDate::normalise($data['from'] ?? null);
-                        $until = FilterDate::normalise($data['until'] ?? null);
-
-                        return $query
-                            ->when(
-                                $from,
-                                fn (Builder $query): Builder => $query->whereDate('due_date', '>=', $from),
-                            )
-                            ->when(
-                                $until,
-                                fn (Builder $query): Builder => $query->whereDate('due_date', '<=', $until),
-                            );
-                    }),
+                    ->column('due_date'),
                 SelectFilter::make('calculation_type')
                     ->label('Tipo de cálculo')
                     ->options([

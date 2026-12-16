@@ -64,7 +64,8 @@ class AdminPanelProvider extends PanelProvider
             ->favicon(fn (): string => CommunitySetting::logoUrl(icon: true))
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn (): string => view('filament.branding.design-tokens')->render(),
+                fn (): string => view('filament.branding.design-tokens')->render()
+                    .view('filament.forms.components.lf-datepicker-assets')->render(),
             )
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')

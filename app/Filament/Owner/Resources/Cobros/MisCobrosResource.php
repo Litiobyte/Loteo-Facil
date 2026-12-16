@@ -7,12 +7,11 @@ use App\Domain\Charges\Enums\ChargeStatus;
 use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Filament\Owner\Resources\Cobros\Pages\ListMisCobros;
 use App\Filament\Owner\Resources\Cobros\Pages\ViewCobro;
+use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\PartnerCharge;
 use App\Support\ChargeSettlementPresentation;
-use App\Support\FilterDate;
 use BackedEnum;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\DatePicker;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\Summarizers\Sum;
@@ -135,20 +134,9 @@ class MisCobrosResource extends Resource
                     ->formatStateUsing(fn (ExpenseDistributionType|string $state): string => static::calculationTypeLabel($state)),
             ])
             ->filters([
-                Filter::make('due_date_range')
+                DateRangeFilter::make('due_date_range')
                     ->label('Rango vencimiento')
-                    ->schema([
-                        DatePicker::make('from')->label('Desde')->native(false),
-                        DatePicker::make('to')->label('Hasta')->native(false),
-                    ])
-                    ->query(function (Builder $query, array $data): Builder {
-                        $from = FilterDate::normalise($data['from'] ?? null);
-                        $to = FilterDate::normalise($data['to'] ?? null);
-
-                        return $query
-                            ->when($from, fn (Builder $query): Builder => $query->whereDate('due_date', '>=', $from))
-                            ->when($to, fn (Builder $query): Builder => $query->whereDate('due_date', '<=', $to));
-                    }),
+                    ->column('due_date'),
                 Filter::make('quick_this_month')
                     ->label('Este mes')
                     ->query(fn (Builder $query): Builder => $query

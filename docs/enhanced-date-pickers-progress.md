@@ -83,40 +83,42 @@ Filtros rápidos tipo toggle (mes pasado, este mes, etc.) en CollectionResource 
 
 - [x] 1. Auditoría de implementaciones existentes
 - [x] 2. Arquitectura compartida y API de configuración
-- [ ] 3. Funcionalidad compartida de calendario (motor Alpine + DateShortcuts)
-- [ ] 4. `EnhancedDatePicker`
-- [ ] 5. `EnhancedDateRangePicker` (+ `DateRangeFilter`)
-- [ ] 6. Localización y comportamiento responsive
-- [ ] 7. Reemplazo global de componentes e implementaciones inline
-- [ ] 8. Eliminación de código obsoleto
-- [ ] 9. Pruebas automatizadas y visuales
-- [ ] 10. Auditoría global final
+- [x] 3. Funcionalidad compartida de calendario (motor Alpine + DateShortcuts)
+- [x] 4. `EnhancedDatePicker`
+- [x] 5. `EnhancedDateRangePicker` (+ `DateRangeFilter`)
+- [x] 6. Localización y comportamiento responsive
+- [x] 7. Reemplazo global de componentes e implementaciones inline
+- [x] 8. Eliminación de código obsoleto
+- [x] 9. Pruebas automatizadas y visuales
+- [x] 10. Auditoría global final
 
 ## 4. Checklist de reemplazo
 
-- [ ] ExpenseResource (6 campos + filtro)
-- [ ] CollectionResource (1 + filtro)
-- [ ] ExpenseFundingPaymentResource (3 + filtro)
-- [ ] ShareHoldingResource (2)
-- [ ] DocumentResource (1 + filtro)
-- [ ] AccountingPeriodForm (2)
-- [ ] HistoricalReconciliation (3, nativos)
-- [ ] PartnerChargeResource (filtro)
-- [ ] MyCollectionsResource (1 + filtro)
-- [ ] MisCobrosResource (filtro)
-- [ ] FundingCollectionsRelationManager (2)
-- [ ] expenses-overview widget (2 inputs nativos)
-- [ ] estado-de-cuenta (2 inputs nativos)
+Verificado arriba (todos los ítems completos).
+
+- [x] ExpenseResource (6 campos + filtro)
+- [x] CollectionResource (1 + filtro)
+- [x] ExpenseFundingPaymentResource (3 + filtro)
+- [x] ShareHoldingResource (2)
+- [x] DocumentResource (1 + filtro)
+- [x] AccountingPeriodForm (2)
+- [x] HistoricalReconciliation (3, nativos)
+- [x] PartnerChargeResource (filtro)
+- [x] MyCollectionsResource (1 + filtro)
+- [x] MisCobrosResource (filtro)
+- [x] FundingCollectionsRelationManager (2)
+- [x] expenses-overview widget (2 inputs nativos)
+- [x] estado-de-cuenta (2 inputs nativos)
 
 ## 5. Checklist de pruebas
 
-- [ ] Unit: DateShortcuts (today/yesterday/meses/trimestres/años/límites, año bisiesto)
-- [ ] Unit: EnhancedDatePicker round-trip de estado (`Y-m-d`), min/max, disabledDates, nullable/required
-- [ ] Unit: EnhancedDateRangePicker (from<=to, reset/clear, apply/cancel server-side, min/max)
-- [ ] Unit: DateRangeFilter (query whereBetween, estado legacy from/until)
-- [ ] Feature: formularios (fill/dehydrate) y filtros de tabla con los nuevos componentes
-- [ ] Suite completa existente (regresión)
-- [ ] Visual: light/dark, modal, responsive, teclado
+- [x] Unit: DateShortcuts (today/yesterday/meses/trimestres/años/límites, año bisiesto) — `tests/Feature/EnhancedDatePickersTest.php`
+- [x] Unit: EnhancedDatePicker round-trip de estado (`Y-m-d` sin hora), min/max vía Validator, maxDate en CreateExpense
+- [x] Unit: EnhancedDateRangePicker (from<=to, min/max, valores malformados) vía Validator
+- [x] Unit: DateRangeFilter (query whereDate inclusiva, estado legacy `from`/`until` con hora) — `ExpensesListOverviewTest`
+- [x] Feature: formularios (fill/dehydrate) y filtros de tabla con los nuevos componentes
+- [x] Suite completa existente: 1273/1278 (+3 skipped); únicos fallos preexistentes del WIP del usuario (RecurringExpenseService)
+- [x] Visual con navegador (Chrome, http://127.0.0.1:8000): single picker en Crear Gasto (atajos Hoy/Ayer/Inicio del mes, Monday-first `lun..dom`, español vía Intl, hoy destacado, selección `10/12/2026`, cierre automático, botón Limpiar); range picker en filtros de Gastos (2 calendarios dic+ene side-by-side, presets Este mes/Trimestre/Año server-side, borrador con inicio/fin/días intermedios destacados, inputs manuales, footer Limpiar/Cancelar/Aplicar, Apply muestra `10/12/2026 — 20/12/2026` y cierra); dark mode (fondo #111827, texto claro, borde sutil); entangle apuntando a `tableDeferredFilters.*` (filtros diferidos de Filament)
 
 ## 6. Excepciones documentadas
 
@@ -127,8 +129,16 @@ Filtros rápidos tipo toggle (mes pasado, este mes, etc.) en CollectionResource 
 
 ## 7. Problemas pendientes
 
-- (ninguno bloqueante; ver §8 notas)
+- **Preexistente (no relacionado con este módulo):** 2 tests fallan por el WIP del usuario en `app/Domain/Expenses/Services/RecurringExpenseService.php` (`test_recurring_form_creates_series_and_future_actions_delegate`, `test_admin_can_reuse_supplier_on_expense_and_recurring_series`). Verificado aislando con `git stash`: sin el WIP pasan; con los componentes nuevos presentes y sin el WIP también pasan.
 
 ## 8. Notas de implementación
 
-- (por completar durante la implementación)
+- **Estado interno `Y-m-d`** (override `getInternalFormat()`): sin componente de hora ni zona horaria; satisface las reglas `date_format:Y-m-d` de HistoricalReconciliation y evita desplazamientos de día. Compatible con el test de cierres (`dateStartsWith`).
+- **Min/max planos**: `getMinDate()/getMaxDate()` sobrescritos a fecha pura; las reglas heredadas `after_or_equal/before_or_equal` comparan correctamente.
+- **`whereDate` en DateRangeFilter**: en SQLite una columna datetime comparada como texto con límites `Y-m-d` excluiría el día límite (`whereBetween`); `whereDate` conserva el comportamiento inclusivo de la implementación anterior en cualquier motor.
+- **Normalización legacy del filtro**: `normalizeDate()` con `Carbon::parse` (replica el helper `FilterDate` eliminado); acepta `Y-m-d` y `Y-m-d H:i:s` de los filtros persistidos por los usuarios.
+- **Atajos/presets server-side** (`DateShortcuts`): deterministas y testeables; el motor JS solo aplica valores y respeta días deshabilitados (guard en `applyShortcut`). Presets de meses completos: `last_12/24_months` = 12/24 meses calendario terminando en el mes actual; `last_7/30/90_days` = ventanas inclusivas de N días.
+- **Motor Alpine único** (`lfDatePicker`): single commit inmediato; range con borrador + Aplicar/Cancelar/Reset (`autoApply()` opcional). Aritmética UTC pura. Registrado vía render hook `HEAD_END` en ambos paneles (sin x-load ni dependencias nuevas); JS verificado con `node --check`.
+- **Filtros diferidos**: el range field entangla `tableDeferredFilters.<filtro>.range.{from,to}`; el borrador se aplica al pulsar Aplicar del panel y Filament sincroniza con la siguiente request (comportamiento estándar).
+- **Pitfalls corregidos durante el desarrollo**: imports duplicados por script bulk (dedupe final), `presets` del filtro evaluado lazy (closure), `:presets="$rangePresets"` en Blade, `previous_quarter` con mutación de Carbon, validación get/set de Alpine en object literal.
+- `pint --dirty` aplicado; suite verde salvo fallos preexistentes del WIP del usuario (§7).

@@ -3,8 +3,8 @@
 namespace App\Filament\Admin\Resources\AccountingPeriods\Schemas;
 
 use App\Domain\Accounting\Enums\AccountingPeriodStatus;
+use App\Filament\Components\EnhancedDatePicker;
 use Closure;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Callout;
@@ -87,11 +87,11 @@ class AccountingPeriodForm
                                 ->numeric()
                                 ->minValue(1)
                                 ->maxValue(12),
-                        DatePicker::make('period_start')
+                        EnhancedDatePicker::make('period_start')
                             ->label('Inicio de período')
                             ->native(false)
                             ->required(),
-                        DatePicker::make('period_end')
+                        EnhancedDatePicker::make('period_end')
                             ->label('Fin de período')
                             ->native(false)
                             ->required(),

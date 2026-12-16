@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Pages;
 
 use App\Domain\Balances\Services\HistoricalReconciliationService;
 use App\Domain\Imports\Enums\HistoricalAdjustmentCategory;
+use App\Filament\Components\EnhancedDatePicker;
 use App\Filament\Forms\ChileanNumberInput;
 use App\Models\CommunitySetting;
 use App\Models\PartnerCharge;
@@ -11,7 +12,6 @@ use App\Models\Propietario;
 use App\Support\ChileanNumber;
 use DomainException;
 use Filament\Actions\Action;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -133,7 +133,7 @@ class HistoricalReconciliation extends Page
             ->modalSubmitActionLabel('Confirmar reconocimiento')
             ->schema([
                 $this->amountField('amount', 'Monto del pago'),
-                DatePicker::make('payment_date')->label('Fecha del pago (AAAA-MM-DD)')->native()->required()->rules(['date_format:Y-m-d']),
+                EnhancedDatePicker::make('payment_date')->label('Fecha del pago (AAAA-MM-DD)')->native()->required()->rules(['date_format:Y-m-d']),
                 Repeater::make('allocations')->label('Cobros cubiertos')->minItems(1)->required()->schema([
                     Select::make('charge_id')->label('Cobro destino')->options(fn (): array => $this->chargeOptions())->required()->distinct(),
                     $this->amountField('amount', 'Monto aplicado al cobro'),
@@ -169,7 +169,7 @@ class HistoricalReconciliation extends Page
             ->modalSubmitActionLabel('Confirmar decisión manual')
             ->schema([
                 $this->amountField('expected_debt', 'Deuda esperada')->default(fn (): ?string => $this->expectedDebt),
-                DatePicker::make('cutoff_date')->label('Fecha de corte (opcional)')->rules(['nullable', 'date_format:Y-m-d']),
+                EnhancedDatePicker::make('cutoff_date')->label('Fecha de corte (opcional)')->rules(['nullable', 'date_format:Y-m-d']),
                 Select::make('category')->label('Clasificación (opcional)')->live()->options([
                     HistoricalAdjustmentCategory::DebtCorrection->value => 'Corrección de deuda (sin caja)',
                     HistoricalAdjustmentCategory::DebtForgiveness->value => 'Condonación (sin caja)',
@@ -177,7 +177,7 @@ class HistoricalReconciliation extends Page
                 ]),
                 $this->amountField('amount', 'Monto a clasificar')->visible(fn (Get $get): bool => filled($get('category'))),
                 Select::make('charge_id')->label('Cobro destino')->options(fn (): array => $this->chargeOptions())->visible($reducesDebt)->required($reducesDebt),
-                DatePicker::make('effective_date')->label('Fecha efectiva diaria (AAAA-MM-DD)')
+                EnhancedDatePicker::make('effective_date')->label('Fecha efectiva diaria (AAAA-MM-DD)')
                     ->visible(fn (Get $get): bool => filled($get('category')))->required()->rules(['date_format:Y-m-d']),
                 ...$this->evidenceFields(),
             ])

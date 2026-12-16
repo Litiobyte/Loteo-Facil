@@ -10,14 +10,13 @@
                 @endforeach
             </select>
                 @if ($period === 'custom')
-                    <label class="lf-exp-date-label">
-                        Desde
-                        <input class="lf-exp-period" type="date" wire:model.live="customFrom">
-                    </label>
-                    <label class="lf-exp-date-label">
-                        Hasta
-                        <input class="lf-exp-period" type="date" wire:model.live="customTo">
-                    </label>
+                    <x-lf-date-range-picker
+                        class="lf-exp-range"
+                        state-from="customFrom"
+                        state-to="customTo"
+                        :presets="$rangePresets"
+                        :placeholder="__('datepickers.select_dates')"
+                    />
                 @endif
             </div>
         </div>

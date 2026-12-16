@@ -4,6 +4,7 @@ namespace App\Filament\Owner\Pages;
 
 use App\Domain\Charges\Enums\ChargeStatus;
 use App\Domain\Statements\Services\PartnerStatementService;
+use App\Filament\Components\DateShortcuts;
 use App\Filament\Owner\Resources\Cobros\MisCobrosResource;
 use App\Models\CommunitySetting;
 use App\Models\PartnerCharge;
@@ -44,8 +45,20 @@ class EstadoDeCuenta extends Page implements HasTable
     /** @var array<int, array{month: string, charges: float, collections: float, balance: float, trend: string}> */
     public array $monthComparison = [];
 
+    /**
+     * Presets del selector de rango (resueltos server-side para el motor JS).
+     *
+     * @var array<array{label: string, from: ?string, to: ?string}>
+     */
+    public array $rangePresets = [];
+
     public function mount(): void
     {
+        $this->rangePresets = DateShortcuts::resolveRange([
+            'this_month',
+            'last_12_months',
+            'this_year',
+        ]);
         $this->setQuickFilter('all');
         $this->monthComparison = $this->calculateMonthComparison();
     }

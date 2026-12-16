@@ -93,9 +93,8 @@ class DateShortcuts
                 $to = $now->copy()->endOfQuarter();
                 break;
             case 'previous_quarter':
-                $previous = $now->copy()->subQuarter();
-                $from = $previous->startOfQuarter();
-                $to = $previous->endOfQuarter();
+                $from = $now->copy()->subQuarter()->startOfQuarter();
+                $to = $now->copy()->subQuarter()->endOfQuarter();
                 break;
             case 'this_year':
                 $from = $now->copy()->startOfYear();

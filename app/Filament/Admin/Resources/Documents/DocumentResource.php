@@ -5,7 +5,9 @@ namespace App\Filament\Admin\Resources\Documents;
 use App\Domain\Documents\Services\DocumentAuthorizationService;
 use App\Domain\Documents\Services\DocumentService;
 use App\Filament\Admin\Resources\Documents\Pages\ManageDocuments;
+use App\Filament\Components\EnhancedDatePicker;
 use App\Filament\Concerns\HasDocumentCategoryNavigation;
+use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Collection;
 use App\Models\Document;
 use App\Models\DocumentCategory;
@@ -18,13 +20,11 @@ use App\Models\Propietario;
 use App\Models\ShareContribution;
 use App\Models\ShareHolding;
 use App\Models\ShareMovement;
-use App\Support\FilterDate;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Resource;
@@ -32,7 +32,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
@@ -77,7 +76,7 @@ class DocumentResource extends Resource
                 ->options(fn (): array => DocumentCategory::options())->searchable()
                 ->rules([Rule::exists('document_categories', 'id')->where('community_id', 1)]),
             Textarea::make('description')->label('Descripción')->maxLength(2000),
-            DatePicker::make('document_date')->label('Fecha del documento')->native(false),
+            EnhancedDatePicker::make('document_date')->label('Fecha del documento')->native(false),
         ]);
     }
 
@@ -112,12 +111,9 @@ class DocumentResource extends Resource
                     ->whereHasMorph('documentable', [Propietario::class], fn (Builder $entity) => $entity->whereKey($ownerId))
                     ->orWhereHasMorph('documentable', [Collection::class, PartnerCharge::class, ShareHolding::class, ShareContribution::class], fn (Builder $entity) => $entity->where('propietario_id', $ownerId))
                     ->orWhereHasMorph('documentable', [ShareMovement::class], fn (Builder $entity) => $entity->whereIn('share_holding_id', ShareHolding::query()->where('propietario_id', $ownerId)->select('id')))))),
-            Filter::make('document_date')->schema([
-                DatePicker::make('from')->label('Desde'),
-                DatePicker::make('until')->label('Hasta'),
-            ])->query(fn (Builder $query, array $data): Builder => $query
-                ->when(FilterDate::normalise($data['from'] ?? null), fn (Builder $query, string $date) => $query->whereDate('document_date', '>=', $date))
-                ->when(FilterDate::normalise($data['until'] ?? null), fn (Builder $query, string $date) => $query->whereDate('document_date', '<=', $date))),
+            DateRangeFilter::make('document_date')
+                ->label('Fecha del documento')
+                ->column('document_date'),
         ])->toolbarActions([
             BulkAction::make('categorize')->label('Cambiar categoría')->authorize(fn (): bool => static::canAccess())
                 ->schema([

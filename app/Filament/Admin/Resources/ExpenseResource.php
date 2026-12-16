@@ -16,15 +16,17 @@ use App\Filament\Admin\Resources\ExpenseResource\Pages\CreateExpense;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\EditExpense;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ViewExpense;
+use App\Filament\Components\DateShortcuts;
+use App\Filament\Components\EnhancedDatePicker;
 use App\Filament\Forms\ChileanNumberInput;
 use App\Filament\Forms\ExpenseAttachments;
 use App\Filament\Forms\FinancialReceipt;
+use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\CommunitySetting;
 use App\Models\Expense;
 use App\Models\Propietario;
 use App\Support\AdminTableColumns;
 use App\Support\ChileanNumber;
-use App\Support\FilterDate;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -35,7 +37,6 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Checkbox;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Radio;
@@ -152,21 +153,23 @@ class ExpenseResource extends Resource
                                             ->prefix('$')
                                             ->minValue(1)
                                             ->rule('gt:0'),
-                                        DatePicker::make('expense_date')
+                                        EnhancedDatePicker::make('expense_date')
                                             ->validatedWhenNotDehydrated(false)
                                             ->label('Fecha de gasto')
                                             ->required()
                                             ->native(false)
                                             ->displayFormat('d/m/Y')
+                                            ->shortcuts(DateShortcuts::EXPENSE_DATE)
                                             ->maxDate(fn (): Carbon => now()->addMonthsNoOverflow(6))
                                             ->validationMessages(['maxDate' => 'La fecha de gasto no puede ser mayor a 6 meses en el futuro.'])
                                             ->helperText('Permite fechas futuras hasta 6 meses.')
                                             ->live(),
-                                        DatePicker::make('due_date')
+                                        EnhancedDatePicker::make('due_date')
                                             ->validatedWhenNotDehydrated(false)
                                             ->label('Fecha de vencimiento')
                                             ->native(false)
                                             ->displayFormat('d/m/Y')
+                                            ->shortcuts(DateShortcuts::DUE_DATE)
                                             ->afterOrEqual('expense_date')
                                             ->validationMessages(['afterOrEqual' => 'La fecha de vencimiento debe ser igual o posterior a la fecha de gasto.'])
                                             ->helperText('Vacío: vence en la fecha del gasto.'),
@@ -183,7 +186,7 @@ class ExpenseResource extends Resource
                                             ->default(false)
                                             ->live()
                                             ->disabledOn('edit'),
-                                        DatePicker::make('recurrence_end_date')
+                                        EnhancedDatePicker::make('recurrence_end_date')
                                             ->validatedWhenNotDehydrated(false)
                                             ->label('Fin de recurrencia')
                                             ->visible(fn (callable $get): bool => (bool) $get('is_recurring'))
@@ -732,32 +735,10 @@ class ExpenseResource extends Resource
                         ExpenseDistributionType::ProportionalByEquivalentArea->value => 'Proporcional por superficie equivalente',
                         ExpenseDistributionType::Manual->value => 'Personalizada',
                     ]),
-                Filter::make('expense_date_range')
+                DateRangeFilter::make('expense_date_range')
                     ->label('Rango fecha gasto')
-                    ->schema([
-                        DatePicker::make('from')
-                            ->label('Desde')
-                            ->native(false)
-                            ->displayFormat('d/m/Y'),
-                        DatePicker::make('until')
-                            ->label('Hasta')
-                            ->native(false)
-                            ->displayFormat('d/m/Y'),
-                    ])
-                    ->query(function (Builder $query, array $data): Builder {
-                        $from = FilterDate::normalise($data['from'] ?? null);
-                        $until = FilterDate::normalise($data['until'] ?? null);
-
-                        return $query
-                            ->when(
-                                $from,
-                                fn (Builder $query): Builder => $query->whereDate('expense_date', '>=', $from),
-                            )
-                            ->when(
-                                $until,
-                                fn (Builder $query): Builder => $query->whereDate('expense_date', '<=', $until),
-                            );
-                    }),
+                    ->column('expense_date')
+                    ->presets(DateShortcuts::FINANCIAL_REPORTS),
                 Filter::make('last_month_expenses')
                     ->label('Gastos del mes pasado')
                     ->query(function (Builder $query): Builder {
@@ -793,7 +774,7 @@ class ExpenseResource extends Resource
                         ->modalDescription('Se actualizarán solo las instancias registradas. El vencimiento indicado se aplicará a todas ellas.')
                         ->schema([
                             ChileanNumberInput::make('amount')->label('Monto')->required()->minValue(1)->default(fn (Expense $record): string => $record->amount),
-                            DatePicker::make('due_date')->label('Vencimiento común')->required(),
+                            EnhancedDatePicker::make('due_date')->label('Vencimiento común')->required()->shortcuts(DateShortcuts::DUE_DATE),
                             Textarea::make('notes')->label('Notas')->maxLength(2000)->default(fn (Expense $record): ?string => $record->notes),
                         ])
                         ->action(function (Expense $record, array $data): void {
@@ -814,16 +795,18 @@ class ExpenseResource extends Resource
                         ->modalSubmitActionLabel('Duplicar')
                         ->requiresConfirmation()
                         ->form([
-                            DatePicker::make('expense_date')
+                            EnhancedDatePicker::make('expense_date')
                                 ->label('Nueva fecha de gasto')
                                 ->required()
                                 ->native(false)
                                 ->displayFormat('d/m/Y')
+                                ->shortcuts(DateShortcuts::EXPENSE_DATE)
                                 ->default(fn (Expense $record): string => Carbon::parse($record->expense_date)->addMonthNoOverflow()->toDateString()),
-                            DatePicker::make('due_date')
+                            EnhancedDatePicker::make('due_date')
                                 ->label('Nueva fecha de vencimiento')
                                 ->native(false)
                                 ->displayFormat('d/m/Y')
+                                ->shortcuts(DateShortcuts::DUE_DATE)
                                 ->default(fn (Expense $record): ?string => $record->due_date
                                     ? Carbon::parse($record->due_date)->addMonthNoOverflow()->toDateString()
                                     : null)
@@ -1054,7 +1037,7 @@ class ExpenseResource extends Resource
                         ->requiresConfirmation()
                         ->deselectRecordsAfterCompletion()
                         ->form([
-                            DatePicker::make('target_month')
+                            EnhancedDatePicker::make('target_month')
                                 ->label('Mes/Año destino')
                                 ->required()
                                 ->native(false)

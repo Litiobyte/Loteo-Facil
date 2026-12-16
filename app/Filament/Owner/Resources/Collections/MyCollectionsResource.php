@@ -5,16 +5,17 @@ namespace App\Filament\Owner\Resources\Collections;
 use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
+use App\Filament\Components\DateShortcuts;
+use App\Filament\Components\EnhancedDatePicker;
 use App\Filament\Forms\ChileanNumberInput;
 use App\Filament\Forms\FinancialReceipt;
 use App\Filament\Owner\Resources\Collections\Pages\CreateCollection;
 use App\Filament\Owner\Resources\Collections\Pages\ListMyCollections;
 use App\Filament\Owner\Resources\Collections\Pages\ViewCollection;
+use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Collection;
-use App\Support\FilterDate;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -59,7 +60,8 @@ class MyCollectionsResource extends Resource
                         Grid::make(['default' => 1, 'md' => 2])
                             ->columnSpan(1)
                             ->schema([
-                                DatePicker::make('collection_date')
+                                EnhancedDatePicker::make('collection_date')
+                                    ->shortcuts(DateShortcuts::PAYMENT_DATE)
                                     ->label('Fecha de pago')
                                     ->native(false)
                                     ->displayFormat('d/m/Y')
@@ -158,20 +160,9 @@ class MyCollectionsResource extends Resource
                         CollectionMethod::Cheque->value => CollectionMethod::Cheque->getLabel(),
                         CollectionMethod::Otro->value => CollectionMethod::Otro->getLabel(),
                     ]),
-                Filter::make('collection_date_range')
+                DateRangeFilter::make('collection_date_range')
                     ->label('Rango de fechas')
-                    ->schema([
-                        DatePicker::make('from')->label('Desde')->native(false),
-                        DatePicker::make('to')->label('Hasta')->native(false),
-                    ])
-                    ->query(function (Builder $query, array $data): Builder {
-                        $from = FilterDate::normalise($data['from'] ?? null);
-                        $to = FilterDate::normalise($data['to'] ?? null);
-
-                        return $query
-                            ->when($from, fn (Builder $query): Builder => $query->whereDate('collection_date', '>=', $from))
-                            ->when($to, fn (Builder $query): Builder => $query->whereDate('collection_date', '<=', $to));
-                    }),
+                    ->column('collection_date'),
                 Filter::make('quick_last_month')
                     ->label('Último mes')
                     ->query(fn (Builder $query): Builder => $query->whereDate('collection_date', '>=', now()->subMonthNoOverflow()->startOfDay()->toDateString())),

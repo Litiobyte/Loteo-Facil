@@ -8,19 +8,20 @@ use App\Domain\Expenses\Services\ExpenseFundingPaymentService;
 use App\Filament\Admin\Resources\ExpenseFundingPayments\Pages\ListExpenseFundingPayments;
 use App\Filament\Admin\Resources\ExpenseFundingPayments\Pages\ViewExpenseFundingPayment;
 use App\Filament\Admin\Resources\ExpenseResource;
+use App\Filament\Components\DateShortcuts;
+use App\Filament\Components\EnhancedDatePicker;
 use App\Filament\Forms\ChileanNumberInput;
 use App\Filament\Forms\FinancialReceipt;
+use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Expense;
 use App\Models\ExpenseFundingPayment;
 use App\Support\AdminTableColumns;
-use App\Support\FilterDate;
 use BackedEnum;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Checkbox;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\TextEntry;
@@ -31,7 +32,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -71,7 +71,8 @@ class ExpenseFundingPaymentResource extends Resource
                             ->validationMessages([
                                 'required' => 'Debe seleccionar un gasto.',
                             ]),
-                        DatePicker::make('payment_date')
+                        EnhancedDatePicker::make('payment_date')
+                            ->shortcuts(DateShortcuts::PAYMENT_DATE)
                             ->label('Fecha de egreso')
                             ->required()
                             ->native(false)
@@ -190,32 +191,9 @@ class ExpenseFundingPaymentResource extends Resource
                         '0' => 'Vigentes',
                         '1' => 'Anulados',
                     ]),
-                Filter::make('payment_date_range')
+                DateRangeFilter::make('payment_date_range')
                     ->label('Rango fecha egreso')
-                    ->schema([
-                        DatePicker::make('from')
-                            ->label('Desde')
-                            ->native(false)
-                            ->displayFormat('d/m/Y'),
-                        DatePicker::make('until')
-                            ->label('Hasta')
-                            ->native(false)
-                            ->displayFormat('d/m/Y'),
-                    ])
-                    ->query(function (Builder $query, array $data): Builder {
-                        $from = FilterDate::normalise($data['from'] ?? null);
-                        $until = FilterDate::normalise($data['until'] ?? null);
-
-                        return $query
-                            ->when(
-                                $from,
-                                fn (Builder $query): Builder => $query->whereDate('payment_date', '>=', $from),
-                            )
-                            ->when(
-                                $until,
-                                fn (Builder $query): Builder => $query->whereDate('payment_date', '<=', $until),
-                            );
-                    }),
+                    ->column('payment_date'),
             ])
             ->recordActions([
                 ViewAction::make(),
@@ -226,7 +204,8 @@ class ExpenseFundingPaymentResource extends Resource
                     ->color('primary')
                     ->visible(fn (ExpenseFundingPayment $record): bool => ! $record->is_void)
                     ->form([
-                        DatePicker::make('payment_date')
+                        EnhancedDatePicker::make('payment_date')
+                            ->shortcuts(DateShortcuts::PAYMENT_DATE)
                             ->label('Fecha de egreso')
                             ->required()
                             ->native(false)
@@ -328,7 +307,8 @@ class ExpenseFundingPaymentResource extends Resource
                                             ->searchable()
                                             ->preload()
                                             ->options(fn (): array => static::getExpenseOptions()),
-                                        DatePicker::make('payment_date')
+                                        EnhancedDatePicker::make('payment_date')
+                                            ->shortcuts(DateShortcuts::PAYMENT_DATE)
                                             ->label('Fecha de egreso')
                                             ->required()
                                             ->native(false)
