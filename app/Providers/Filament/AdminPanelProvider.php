@@ -65,7 +65,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): string => view('filament.branding.design-tokens')->render()
-                    .view('filament.forms.components.lf-datepicker-assets')->render(),
+                    .view('filament.forms.components.lf-datepicker-assets')->render()
+                    .view('filament.admin.expenses.toolbar-styles')->render(),
             )
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')

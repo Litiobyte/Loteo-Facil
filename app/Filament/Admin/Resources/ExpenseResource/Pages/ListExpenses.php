@@ -6,10 +6,11 @@ use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Filament\Admin\Resources\ExpenseResource;
 use App\Filament\Admin\Widgets\ExpensesOverviewWidget;
 use App\Models\Expense;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
-use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -34,7 +35,7 @@ class ListExpenses extends ListRecords
                 ->label('Gastos mensuales')
                 ->icon('heroicon-o-arrow-path')
                 ->color('gray')
-                ->action(fn () => $this->activeTab = 'monthly'),
+                ->action(fn () => $this->switchScope('monthly')),
             CreateAction::make()->label('Crear gasto'),
         ];
     }
@@ -45,26 +46,55 @@ class ListExpenses extends ListRecords
         return [ExpensesOverviewWidget::class];
     }
 
-    public function getTabs(): array
+    public function table(Table $table): Table
     {
-        return [
-            'current' => Tab::make('Actuales e históricos')
-                ->badge(fn (): int => Expense::query()->whereDate('expense_date', '<=', today())->count())
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereDate('expense_date', '<=', today())),
-            'future' => Tab::make('Programados')
-                ->badge(fn (): int => Expense::query()
+        return parent::table($table)
+            ->modifyQueryUsing(fn (Builder $query): Builder => $this->applyScope($query))
+            ->pushToolbarActions([
+                $this->scopeAction('current', 'Actuales e históricos', fn (): int => Expense::query()->whereDate('expense_date', '<=', today())->count(), 'lf-expense-scope-start'),
+                $this->scopeAction('future', 'Programados', fn (): int => Expense::query()
                     ->where('status', '!=', ExpenseStatus::Cancelled->value)
                     ->whereDate('expense_date', '>', today())
-                    ->count())
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query
-                    ->where('status', '!=', ExpenseStatus::Cancelled->value)
-                    ->whereDate('expense_date', '>', today())),
-            'monthly' => Tab::make('Mensuales')
-                ->badge(fn (): int => Expense::query()->where('is_recurring', true)->count())
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('is_recurring', true)),
-            'all' => Tab::make('Todos')
-                ->badge(fn (): int => Expense::query()->count()),
-        ];
+                    ->count()),
+                $this->scopeAction('monthly', 'Mensuales', fn (): int => Expense::query()->where('is_recurring', true)->count()),
+                $this->scopeAction('all', 'Todos', fn (): int => Expense::query()->count(), 'lf-expense-scope-end'),
+            ]);
+    }
+
+    private function scopeAction(string $scope, string $label, Closure $badge, string $edgeClass = ''): Action
+    {
+        return Action::make("view_{$scope}")
+            ->label($label)
+            ->button()
+            ->outlined(fn (): bool => $this->activeTab !== $scope)
+            ->color(fn (): string => $this->activeTab === $scope ? 'primary' : 'gray')
+            ->badge($badge)
+            ->badgeColor('gray')
+            ->extraAttributes(['class' => 'lf-expense-scope '.$edgeClass])
+            ->action(fn () => $this->switchScope($scope));
+    }
+
+    private function switchScope(string $scope): void
+    {
+        if ($this->activeTab === $scope) {
+            return;
+        }
+
+        $this->activeTab = $scope;
+
+        $this->resetPage();
+    }
+
+    private function applyScope(Builder $query): Builder
+    {
+        return match ($this->activeTab) {
+            'future' => $query
+                ->where('status', '!=', ExpenseStatus::Cancelled->value)
+                ->whereDate('expense_date', '>', today()),
+            'monthly' => $query->where('is_recurring', true),
+            'all' => $query,
+            default => $query->whereDate('expense_date', '<=', today()),
+        };
     }
 
     public function exportCsv(): StreamedResponse
