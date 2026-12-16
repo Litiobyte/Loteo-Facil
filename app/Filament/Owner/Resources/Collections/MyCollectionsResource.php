@@ -11,6 +11,7 @@ use App\Filament\Owner\Resources\Collections\Pages\CreateCollection;
 use App\Filament\Owner\Resources\Collections\Pages\ListMyCollections;
 use App\Filament\Owner\Resources\Collections\Pages\ViewCollection;
 use App\Models\Collection;
+use App\Support\FilterDate;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -164,9 +165,12 @@ class MyCollectionsResource extends Resource
                         DatePicker::make('to')->label('Hasta')->native(false),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
+                        $from = FilterDate::normalise($data['from'] ?? null);
+                        $to = FilterDate::normalise($data['to'] ?? null);
+
                         return $query
-                            ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('collection_date', '>=', $date))
-                            ->when($data['to'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('collection_date', '<=', $date));
+                            ->when($from, fn (Builder $query): Builder => $query->whereDate('collection_date', '>=', $from))
+                            ->when($to, fn (Builder $query): Builder => $query->whereDate('collection_date', '<=', $to));
                     }),
                 Filter::make('quick_last_month')
                     ->label('Último mes')

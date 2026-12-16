@@ -9,6 +9,7 @@ use App\Filament\Owner\Resources\Cobros\Pages\ListMisCobros;
 use App\Filament\Owner\Resources\Cobros\Pages\ViewCobro;
 use App\Models\PartnerCharge;
 use App\Support\ChargeSettlementPresentation;
+use App\Support\FilterDate;
 use BackedEnum;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -141,9 +142,12 @@ class MisCobrosResource extends Resource
                         DatePicker::make('to')->label('Hasta')->native(false),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
+                        $from = FilterDate::normalise($data['from'] ?? null);
+                        $to = FilterDate::normalise($data['to'] ?? null);
+
                         return $query
-                            ->when($data['from'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('due_date', '>=', $date))
-                            ->when($data['to'] ?? null, fn (Builder $query, string $date): Builder => $query->whereDate('due_date', '<=', $date));
+                            ->when($from, fn (Builder $query): Builder => $query->whereDate('due_date', '>=', $from))
+                            ->when($to, fn (Builder $query): Builder => $query->whereDate('due_date', '<=', $to));
                     }),
                 Filter::make('quick_this_month')
                     ->label('Este mes')

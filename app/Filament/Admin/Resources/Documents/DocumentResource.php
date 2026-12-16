@@ -18,6 +18,7 @@ use App\Models\Propietario;
 use App\Models\ShareContribution;
 use App\Models\ShareHolding;
 use App\Models\ShareMovement;
+use App\Support\FilterDate;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -115,8 +116,8 @@ class DocumentResource extends Resource
                 DatePicker::make('from')->label('Desde'),
                 DatePicker::make('until')->label('Hasta'),
             ])->query(fn (Builder $query, array $data): Builder => $query
-                ->when($data['from'] ?? null, fn (Builder $query, string $date) => $query->whereDate('document_date', '>=', $date))
-                ->when($data['until'] ?? null, fn (Builder $query, string $date) => $query->whereDate('document_date', '<=', $date))),
+                ->when(FilterDate::normalise($data['from'] ?? null), fn (Builder $query, string $date) => $query->whereDate('document_date', '>=', $date))
+                ->when(FilterDate::normalise($data['until'] ?? null), fn (Builder $query, string $date) => $query->whereDate('document_date', '<=', $date))),
         ])->toolbarActions([
             BulkAction::make('categorize')->label('Cambiar categoría')->authorize(fn (): bool => static::canAccess())
                 ->schema([

@@ -21,6 +21,7 @@ use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Support\AdminTableColumns;
 use App\Support\ChileanNumber;
+use App\Support\FilterDate;
 use BackedEnum;
 use DomainException;
 use Filament\Actions\Action;
@@ -586,14 +587,17 @@ class CollectionResource extends Resource
                             ->displayFormat('d/m/Y'),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
+                        $from = FilterDate::normalise($data['from'] ?? null);
+                        $until = FilterDate::normalise($data['until'] ?? null);
+
                         return $query
                             ->when(
-                                $data['from'] ?? null,
-                                fn (Builder $query, string $date): Builder => $query->whereDate('collection_date', '>=', $date),
+                                $from,
+                                fn (Builder $query): Builder => $query->whereDate('collection_date', '>=', $from),
                             )
                             ->when(
-                                $data['until'] ?? null,
-                                fn (Builder $query, string $date): Builder => $query->whereDate('collection_date', '<=', $date),
+                                $until,
+                                fn (Builder $query): Builder => $query->whereDate('collection_date', '<=', $until),
                             );
                     }),
                 Filter::make('last_month_collections')

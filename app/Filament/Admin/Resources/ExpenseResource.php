@@ -24,6 +24,7 @@ use App\Models\Expense;
 use App\Models\Propietario;
 use App\Support\AdminTableColumns;
 use App\Support\ChileanNumber;
+use App\Support\FilterDate;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -744,14 +745,17 @@ class ExpenseResource extends Resource
                             ->displayFormat('d/m/Y'),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
+                        $from = FilterDate::normalise($data['from'] ?? null);
+                        $until = FilterDate::normalise($data['until'] ?? null);
+
                         return $query
                             ->when(
-                                $data['from'] ?? null,
-                                fn (Builder $query, string $date): Builder => $query->whereDate('expense_date', '>=', $date),
+                                $from,
+                                fn (Builder $query): Builder => $query->whereDate('expense_date', '>=', $from),
                             )
                             ->when(
-                                $data['until'] ?? null,
-                                fn (Builder $query, string $date): Builder => $query->whereDate('expense_date', '<=', $date),
+                                $until,
+                                fn (Builder $query): Builder => $query->whereDate('expense_date', '<=', $until),
                             );
                     }),
                 Filter::make('last_month_expenses')

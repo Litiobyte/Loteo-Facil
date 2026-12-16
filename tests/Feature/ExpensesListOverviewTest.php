@@ -351,6 +351,50 @@ class ExpensesListOverviewTest extends TestCase
             ->assertCanNotSeeTableRecords([$this->currentRegistered, $this->currentPartial]);
     }
 
+    public function test_date_range_filter_includes_boundary_days_from_filament_datetime_state(): void
+    {
+        // Filament 5 deshidrata los DatePickers como "Y-m-d H:i:s"; el límite
+        // inferior debe incluir el día 1 aunque llegue con hora.
+        $firstDay = Expense::factory()->create([
+            'title' => 'Gasto primer día',
+            'expense_date' => '2026-01-01',
+            'due_date' => '2026-01-01',
+            'status' => ExpenseStatus::Registered,
+        ]);
+        $lastDay = Expense::factory()->create([
+            'title' => 'Gasto último día',
+            'expense_date' => '2026-01-31',
+            'due_date' => '2026-01-31',
+            'status' => ExpenseStatus::Registered,
+        ]);
+
+        Livewire::test(ListExpenses::class)
+            ->filterTable('expense_date_range', [
+                'from' => '2026-01-01 00:00:00',
+                'until' => '2026-01-31 00:00:00',
+            ])
+            ->assertCanSeeTableRecords([$firstDay, $lastDay])
+            ->assertCanNotSeeTableRecords([$this->currentRegistered]);
+    }
+
+    public function test_date_range_filter_ignores_invalid_values(): void
+    {
+        $januaryExpense = Expense::factory()->create([
+            'title' => 'Gasto enero',
+            'expense_date' => '2026-01-15',
+            'due_date' => '2026-01-15',
+            'status' => ExpenseStatus::Registered,
+        ]);
+
+        Livewire::test(ListExpenses::class)
+            ->filterTable('expense_date_range', [
+                'from' => 'not-a-date',
+                'until' => '2026-01-31 00:00:00',
+            ])
+            ->assertCanSeeTableRecords([$januaryExpense])
+            ->assertCanNotSeeTableRecords([$this->currentRegistered]);
+    }
+
     public function test_monthly_header_action_switches_to_monthly_tab(): void
     {
         Livewire::test(ListExpenses::class)
