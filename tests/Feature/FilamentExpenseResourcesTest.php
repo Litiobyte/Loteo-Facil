@@ -153,7 +153,11 @@ class FilamentExpenseResourcesTest extends TestCase
                 'recurrence_end_date' => '2026-03-10',
             ])->call('create')->assertHasNoFormErrors();
 
-        $head = Expense::query()->where('title', 'Serie UI')->whereNull('parent_expense_id')->firstOrFail();
+        // La cabeza de la serie guarda el título con el sufijo del mes (ej. "Serie UI - Enero 26").
+        $head = Expense::query()
+            ->where('title', 'Serie UI - Enero 26')
+            ->whereNull('parent_expense_id')
+            ->firstOrFail();
         $this->assertTrue($head->is_recurring);
         $this->assertSame('2026-03-10', $head->recurrence_end_date->toDateString());
         $this->assertCount(2, $head->children);
