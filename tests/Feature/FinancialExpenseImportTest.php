@@ -666,6 +666,118 @@ class FinancialExpenseImportTest extends TestCase
         $this->assertNotEmpty($charge->distribution_snapshot);
     }
 
+    public function test_ui_bulk_distribution_distributes_imported_historical_expense_for_super_admin(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $historical = Expense::query()->firstOrFail();
+        $this->assertTrue($historical->historical_distribution_blocked);
+        $ordinary = Expense::factory()->registered()->create([
+            'distribution_type' => 'equal_by_partner',
+        ]);
+
+        $this->actingAs($this->actor);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ListExpenses::class)
+            ->callTableBulkAction('distribute_selected_expenses', [$historical, $ordinary])
+            ->assertHasNoTableActionErrors()
+            ->assertNotified('2 gastos distribuidos; 0 omitidos');
+
+        $this->assertSame(ExpenseStatus::Distributed, $historical->fresh()->status);
+        $this->assertTrue($historical->fresh()->historical_distribution_blocked);
+        $charge = $historical->charges()->firstOrFail();
+        $this->assertSame('2020-02-10', $charge->imputation_date->toDateString());
+        $this->assertNotEmpty($charge->distribution_snapshot);
+        $this->assertDatabaseHas('historical_external_identities', ['movement_type' => 'expense_charge', 'identifiable_id' => $charge->id]);
+
+        $this->assertSame(ExpenseStatus::Distributed, $ordinary->fresh()->status);
+        $this->assertSame(1, $ordinary->charges()->count());
+    }
+
+    public function test_ui_bulk_distribution_omits_imported_historical_expense_for_non_super_admin(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $historical = Expense::query()->firstOrFail();
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ListExpenses::class)
+            ->callTableBulkAction('distribute_selected_expenses', [$historical])
+            ->assertHasNoTableActionErrors()
+            ->assertNotified('0 gastos distribuidos; 1 omitidos');
+
+        $this->assertSame(ExpenseStatus::Registered, $historical->fresh()->status);
+        $this->assertTrue($historical->fresh()->historical_distribution_blocked);
+        $this->assertSame(0, $historical->charges()->count());
+    }
+
+    public function test_ui_bulk_reversal_revokes_imported_historical_expense_for_super_admin(): void
+    {
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $historical = Expense::query()->firstOrFail();
+        app(FinancialExpenseImportService::class)->distributeRegisteredExpense($historical, $this->actor, true);
+        $this->assertSame(ExpenseStatus::Distributed, $historical->fresh()->status);
+        $this->assertSame(1, $historical->charges()->count());
+
+        $ordinary = Expense::factory()->distributed()->create();
+        PartnerCharge::factory()->create([
+            'expense_id' => $ordinary->id, 'propietario_id' => $this->owner->id, 'charge_type' => 'distribution',
+        ]);
+
+        $this->actingAs($this->actor);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ListExpenses::class)
+            ->callTableBulkAction('reverse_selected_distributions', [$historical, $ordinary])
+            ->assertHasNoTableActionErrors()
+            ->assertNotified('2 gastos revertidos; 0 omitidos');
+
+        $this->assertSame(ExpenseStatus::Registered, $historical->fresh()->status);
+        $this->assertSame(0, $historical->charges()->count());
+        $this->assertSame(0, HistoricalExternalIdentity::query()->where('movement_type', 'expense_charge')->count());
+        $evidence = json_decode((string) $historical->fresh()->notes, true);
+        $this->assertIsArray($evidence);
+        $this->assertSame('register_only', $evidence['mode']);
+        $this->assertCount(1, $evidence['reversal_audit']);
+        $this->assertStringContainsString('Corrección histórica auditada', $evidence['reversal_audit'][0]);
+        $this->assertTrue($historical->fresh()->historical_distribution_blocked);
+
+        $this->assertSame(ExpenseStatus::Registered, $ordinary->fresh()->status);
+        $this->assertSame(0, $ordinary->charges()->count());
+    }
+
+    public function test_ui_bulk_reversal_omits_imported_historical_expense_for_non_super_admin(): void
+    {
+        Role::findOrCreate('admin', 'web');
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $lot = Lote::factory()->create(['metros_cuadrados' => 10000]);
+        $this->owner->lotes()->attach($lot->id, ['assigned_at' => now(), 'status' => 'active']);
+        $this->assertTrue(app(FinancialImportService::class)->execute($this->batch([$this->row()]), $this->actor)['committed']);
+        $historical = Expense::query()->firstOrFail();
+        app(FinancialExpenseImportService::class)->distributeRegisteredExpense($historical, $this->actor, true);
+
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(ListExpenses::class)
+            ->callTableBulkAction('reverse_selected_distributions', [$historical])
+            ->assertHasNoTableActionErrors()
+            ->assertNotified('0 gastos revertidos; 1 omitidos');
+
+        $this->assertSame(ExpenseStatus::Distributed, $historical->fresh()->status);
+        $this->assertSame(1, $historical->charges()->count());
+        $this->assertSame(1, HistoricalExternalIdentity::query()->where('movement_type', 'expense_charge')->count());
+    }
+
     public function test_legacy_charge_uses_expense_due_date_for_statement_closing_and_structural_guard(): void
     {
         $closing = app(MonthlyClosingService::class);

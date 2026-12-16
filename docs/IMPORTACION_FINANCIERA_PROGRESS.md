@@ -4,6 +4,19 @@
 > Antes de trabajar en este módulo, leer este archivo y contrastar su estado con el código.
 > Después de cada bloque de trabajo, actualizarlo. La continuidad del proyecto depende de este archivo, no de la memoria de la conversación con la IA.
 
+### Revocación masiva de distribuciones, incluidas históricas — 2026-12-16
+
+- Segunda capacidad solicitada: el super administrador puede revocar distribuciones en lote con la nueva acción «Revocar distribuciones» en el listado de gastos. Procesa solo gastos Distribuidos (los demás estados se omiten) y delega cada uno en `ExpenseDistributionReversalService::reverseDistribution`: para un super administrador usa la vía de corrección histórica auditada (`forceHistorical`, retira cobros e identidades históricas y deja la auditoría dentro del documento JSON de evidencia); para otros actores usa la vía ordinaria y los gastos históricos se omiten con su mensaje de protección.
+- Refactor mínimo en `ExpenseResource`: el procesamiento fila por fila se generalizó a `processExpensesWithStatus(registros, proceso, etiqueta, estado)` con transacción, bloqueo y fallo suave por registro (mensaje por estado en español); `processRegisteredExpenses` queda como delegación, sin cambios de comportamiento para duplicar/cancelar/distribuir.
+- Verificación SQLite: `FinancialExpenseImportTest` **48 pruebas / 311 aserciones aprobadas** (nuevas: revocación masiva mixta por super_admin del gasto histórico distribuido —vuelve a Registrado, sin cobros ni identidades `expense_charge`, con `reversal_audit` en la evidencia y exclusión intacta— junto a uno ordinario, y omisión sin escritura del gasto histórico para un admin no superadministrador), regresión `FilamentExpenseResourcesTest` (excluyendo el test de series recurrentes, fallando por trabajo concurrente ajeno en `RecurringExpenseService`/datepickers), `ExpenseDistributionReversalTest` y `ExpenseEditOperationsTest` aprobadas. Pint aplicado. Sin suite completa ni nueva validación MySQL en este bloque.
+
+### Distribución masiva de gastos históricos importados — 2026-12-16
+
+- Nueva capacidad solicitada: el super administrador puede distribuir gastos en lote desde «Distribuir seleccionados» en el listado de gastos, incluyendo gastos importados como históricos (`register_only`, `historical_distribution_blocked`, sin cobros). Antes la acción masiva solo usaba el generador ordinario, que rechaza los gastos históricos.
+- Enrutamiento por gasto dentro del mismo procesamiento fila por fila (`ExpenseResource::processRegisteredExpenses`, transacción y bloqueo por registro, fallo suave con mensaje por fila): los gastos bloqueados históricamente van por la vía autorizada `FinancialExpenseImportService::distributeRegisteredExpense` (exige `super_admin`, confirmación, guard de períodos, identidad verificable, evidencia `register_only` y cobros inexistentes; deja `subsequent_distribution` auditado en las notas y mantiene la exclusión histórica al terminar); el resto sigue por `ChargeGenerationService::generateChargesFromExpense`. Para un actor sin el rol, el gasto histórico se omite con «Requiere distribución histórica autorizada por un super administrador», sin escritura parcial.
+- La descripción del modal de la acción masiva aclara que los gastos históricos importados se distribuyen como reconstrucción aproximada con datos vigentes por la vía del super administrador.
+- Verificación SQLite: `FinancialExpenseImportTest` **46 pruebas / 280 aserciones aprobadas** (nuevas: distribución masiva mixta por super_admin que distribuye el gasto histórico por la vía autorizada —cobro con imputación en el vencimiento, snapshot e identidad de cobro— junto a uno ordinario, y omisión del gasto histórico sin escritura para un admin no superadministrador), regresión `FilamentExpenseResourcesTest` **20/20** y `ExpenseEditOperationsTest|ExpenseDistributionReversalTest|FinancialImportUiTest|FinancialCombinedImportTest` **64/64**. Pint aplicado. Sin suite completa ni nueva validación MySQL en este bloque.
+
 ### Vencimiento inmediato cuando no se indica vencimiento — 2026-12-15
 
 - Regla nueva en todos los flujos, a pedido del usuario: un gasto sin fecha de vencimiento explícita vence de inmediato, es decir `due_date = expense_date`. Elimina la clase de inconsistencias detectadas en cartera/estado de propietario: los cobros sin fecha nunca entraban en vencidos, ni en la estimación del próximo mes, ni se consolidaban al cierre (`ClosingProcessingService` exige `due_date < corte`), aunque sí contaban en el saldo pendiente.
@@ -110,7 +123,7 @@ Módulo de importaciones financieras históricas para Loteo Fácil: incorporar g
 ## Estado general
 
 - Etapa actual: **Etapa 7 cerrada con hallazgos documentados — módulo financiero validado en SQLite y MySQL real (colación y concurrencia). Pendientes: decisión de esquema de `metros_cuadrados` (lotes) y `DocumentRelationsTest` (documentos), ajenos a este módulo.**
-- Última actualización: 2026-12-15
+- Última actualización: 2026-12-16
 - Próxima tarea: resolver los hallazgos de MySQL fuera del módulo antes de despliegue (schema `metros_cuadrados`, `DocumentRelationsTest`, tests de documentos con `migrate:fresh` por test); el reporte de ajustes con precisión anual/desconocida no habilita fechas desconocidas en servicios de escritura.
 
 ## Arquitectura aprobada

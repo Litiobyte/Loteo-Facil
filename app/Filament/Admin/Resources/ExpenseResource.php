@@ -1122,14 +1122,29 @@ class ExpenseResource extends Resource
                         ->color('success')
                         ->authorize(fn (): bool => static::canAccess())
                         ->modalHeading('Distribuir gastos seleccionados entre propietarios')
-                        ->modalDescription('Se generarán cobros solo para los gastos registrados, según su método de distribución. Los demás se omitirán.')
+                        ->modalDescription('Se generarán cobros solo para los gastos registrados, según su método de distribución. Los gastos históricos importados se distribuirán por la vía autorizada del super administrador, como reconstrucción aproximada con datos vigentes; los demás se omitirán.')
                         ->modalSubmitActionLabel('Distribuir y generar cobros')
                         ->requiresConfirmation()
                         ->deselectRecordsAfterCompletion()
                         ->action(function (EloquentCollection $records): void {
+                            $actor = auth()->user();
+
                             static::processRegisteredExpenses(
                                 $records,
-                                fn (Expense $record) => app(ChargeGenerationService::class)->generateChargesFromExpense($record),
+                                function (Expense $record) use ($actor) {
+                                    if ($record->historical_distribution_blocked) {
+                                        if (! $actor?->hasRole('super_admin')) {
+                                            throw new \DomainException('Requiere distribución histórica autorizada por un super administrador.');
+                                        }
+
+                                        app(FinancialExpenseImportService::class)
+                                            ->distributeRegisteredExpense($record, $actor, true);
+
+                                        return $record->charges()->count();
+                                    }
+
+                                    return app(ChargeGenerationService::class)->generateChargesFromExpense($record);
+                                },
                                 'distribuidos',
                             );
                         }),
@@ -1146,6 +1161,27 @@ class ExpenseResource extends Resource
                                 $records,
                                 fn (Expense $record): bool => $record->update(['status' => ExpenseStatus::Cancelled]),
                                 'cancelados',
+                            );
+                        }),
+                    BulkAction::make('reverse_selected_distributions')
+                        ->label('Revocar distribuciones')
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('danger')
+                        ->authorize(fn (): bool => static::canAccess())
+                        ->modalHeading('Revocar distribuciones de gastos seleccionados')
+                        ->modalDescription('Se retirarán los cobros pendientes y los gastos volverán a Registrado para corregirlos o eliminarlos. No se permite si el gasto tiene pagos, egresos de caja, consolidaciones o pertenece a un período cerrado. Como super administrador, los cobros importados se retiran como corrección histórica auditada y queda registro en las notas del gasto; los demás gastos se omitirán.')
+                        ->modalSubmitActionLabel('Revocar distribuciones')
+                        ->requiresConfirmation()
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (EloquentCollection $records): void {
+                            $forceHistorical = auth()->user()?->hasRole('super_admin') ?? false;
+
+                            static::processExpensesWithStatus(
+                                $records,
+                                fn (Expense $record) => app(ExpenseDistributionReversalService::class)
+                                    ->reverseDistribution($record, auth()->id(), $forceHistorical),
+                                'revertidos',
+                                ExpenseStatus::Distributed,
                             );
                         }),
                     DeleteBulkAction::make('delete_selected_expenses')
@@ -1191,16 +1227,26 @@ class ExpenseResource extends Resource
 
     protected static function processRegisteredExpenses(EloquentCollection $records, callable $process, string $resultLabel): void
     {
+        static::processExpensesWithStatus($records, $process, $resultLabel, ExpenseStatus::Registered);
+    }
+
+    protected static function processExpensesWithStatus(EloquentCollection $records, callable $process, string $resultLabel, ExpenseStatus $requiredStatus): void
+    {
+        $requiredLabel = match ($requiredStatus) {
+            ExpenseStatus::Registered => 'registrados',
+            ExpenseStatus::Distributed => 'distribuidos',
+            default => $requiredStatus->value,
+        };
         $processed = 0;
         $omitted = [];
 
         foreach ($records as $record) {
             try {
-                DB::transaction(function () use ($record, $process): void {
+                DB::transaction(function () use ($record, $process, $requiredStatus, $requiredLabel): void {
                     $record = Expense::query()->lockForUpdate()->findOrFail($record->getKey());
 
-                    if ($record->status !== ExpenseStatus::Registered) {
-                        throw new \DomainException("Estado {$record->status->value}: solo se permiten gastos registrados.");
+                    if ($record->status !== $requiredStatus) {
+                        throw new \DomainException("Estado {$record->status->value}: solo se permiten gastos {$requiredLabel}.");
                     }
 
                     if ($process($record) === false) {
