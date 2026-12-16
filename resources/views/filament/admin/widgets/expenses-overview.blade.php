@@ -2,12 +2,24 @@
     @include('filament.admin.widgets.expenses-overview-styles')
     <section class="lf-exp-overview">
         <div class="lf-exp-summary-head">
-            <p class="lf-exp-period-note">Resumen financiero del período · gastos hasta hoy, sin cancelados</p>
+            <p class="lf-exp-period-note">Resumen financiero del período · sin cancelados</p>
+            <div class="lf-exp-period-controls">
             <select class="lf-exp-period" wire:model.live="period" aria-label="Período">
                 @foreach ($periodOptions as $value => $label)
                     <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>
                 @endforeach
             </select>
+                @if ($period === 'custom')
+                    <label class="lf-exp-date-label">
+                        Desde
+                        <input class="lf-exp-period" type="date" wire:model.live="customFrom">
+                    </label>
+                    <label class="lf-exp-date-label">
+                        Hasta
+                        <input class="lf-exp-period" type="date" wire:model.live="customTo">
+                    </label>
+                @endif
+            </div>
         </div>
         <div class="lf-exp-stats">
             @foreach ($stats as $stat)

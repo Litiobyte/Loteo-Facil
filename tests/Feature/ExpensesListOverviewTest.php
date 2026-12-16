@@ -6,6 +6,7 @@ use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\ListExpenses;
 use App\Filament\Admin\Widgets\ExpensesOverviewWidget;
 use App\Models\Expense;
+use App\Models\PartnerCharge;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -93,9 +94,25 @@ class ExpensesListOverviewTest extends TestCase
         ]);
     }
 
-    public function test_overview_widget_shows_period_metrics_without_future_or_cancelled_expenses(): void
+    public function test_overview_widget_defaults_to_all_history_including_future_without_cancelled_expenses(): void
     {
         Livewire::test(ExpensesOverviewWidget::class)
+            ->assertSet('period', 'all')
+            ->assertSee('$1.050.000')
+            ->assertSee('$400.000')
+            ->assertSee('$650.000')
+            ->assertSee('$550.000')
+            ->assertSee('5 gastos registrados')
+            ->assertSee('38% del monto del período')
+            ->assertSee('4 gastos con saldo')
+            ->assertSee('3 gastos sin distribuir')
+            ->assertDontSee('$500.000');
+    }
+
+    public function test_overview_widget_shows_current_metrics_without_future_or_cancelled_expenses(): void
+    {
+        Livewire::test(ExpensesOverviewWidget::class)
+            ->set('period', 'current_month')
             ->assertSee('$350.000')
             ->assertSee('$100.000')
             ->assertSee('$250.000')
@@ -120,15 +137,127 @@ class ExpensesListOverviewTest extends TestCase
             ->assertSee('1 gastos registrados');
     }
 
-    public function test_overview_widget_all_history_includes_past_expenses_only(): void
+    public function test_overview_widget_last_three_months_includes_past_expenses_only(): void
     {
         Livewire::test(ExpensesOverviewWidget::class)
-            ->set('period', 'all')
+            ->set('period', 'last_3_months')
             ->assertSee('$650.000')
             ->assertSee('$400.000')
             ->assertSee('$250.000')
             ->assertSee('$150.000')
             ->assertSee('4 gastos registrados');
+    }
+
+    public function test_overview_widget_next_month_includes_future_expenses(): void
+    {
+        Livewire::test(ExpensesOverviewWidget::class)
+            ->set('period', 'next_month')
+            ->assertSee('$400.000')
+            ->assertSee('$0')
+            ->assertSee('1 gastos registrados')
+            ->assertSee('1 gastos con saldo')
+            ->assertSee('1 gastos sin distribuir')
+            ->assertDontSee('$300.000');
+    }
+
+    public function test_overview_widget_custom_range_includes_both_boundary_dates(): void
+    {
+        Livewire::test(ExpensesOverviewWidget::class)
+            ->set('period', 'custom')
+            ->assertSee('Desde')
+            ->assertSee('Hasta')
+            ->set('customFrom', $this->previousPaid->expense_date->toDateString())
+            ->set('customTo', today()->toDateString())
+            ->assertSee('$650.000')
+            ->assertSee('$400.000')
+            ->assertSee('$250.000')
+            ->assertSee('$150.000')
+            ->assertSee('4 gastos registrados')
+            ->assertSee('3 gastos con saldo')
+            ->assertSee('2 gastos sin distribuir');
+    }
+
+    public function test_overview_widget_incomplete_or_invalid_custom_ranges_show_zero_metrics(): void
+    {
+        $widget = Livewire::test(ExpensesOverviewWidget::class)->set('period', 'custom');
+
+        foreach ([
+            [null, null],
+            [today()->toDateString(), null],
+            [null, today()->toDateString()],
+            ['invalid', today()->toDateString()],
+            [today()->toDateString(), now()->subMonthNoOverflow()->toDateString()],
+        ] as [$from, $to]) {
+            $widget->set('customFrom', $from)->set('customTo', $to)
+                ->assertViewHas('stats', function (array $stats): bool {
+                    $this->assertSame(['$0', '$0', '$0', '$0'], array_column($stats, 'amount'));
+
+                    return true;
+                })
+                ->assertSee('0 gastos registrados')
+                ->assertSee('0 gastos con saldo')
+                ->assertSee('0 gastos sin distribuir');
+        }
+    }
+
+    public function test_all_table_columns_are_sortable(): void
+    {
+        $page = Livewire::test(ListExpenses::class)->instance();
+
+        foreach ($page->getTable()->getColumns() as $column) {
+            $this->assertTrue($column->isSortable(), $column->getName());
+        }
+    }
+
+    public function test_distribution_state_sort_matches_displayed_classification_in_both_directions(): void
+    {
+        $records = [
+            $this->currentRegistered,
+            $this->currentMonthly,
+            $this->futureRegistered,
+            $this->currentPartial,
+            $this->previousPaid,
+            $this->currentCancelled,
+        ];
+
+        Livewire::test(ListExpenses::class)
+            ->set('activeTab', 'all')
+            ->sortTable('distribution_state', 'asc')
+            ->assertCanSeeTableRecords($records, inOrder: true)
+            ->sortTable('distribution_state', 'desc')
+            ->assertCanSeeTableRecords(array_reverse($records), inOrder: true);
+    }
+
+    public function test_payment_state_sort_matches_displayed_classification_in_both_directions(): void
+    {
+        $records = [
+            $this->currentCancelled,
+            $this->futureRegistered,
+            $this->currentRegistered,
+            $this->currentMonthly,
+            $this->currentPartial,
+            $this->previousPaid,
+        ];
+
+        Livewire::test(ListExpenses::class)
+            ->set('activeTab', 'all')
+            ->sortTable('payment_state', 'asc')
+            ->assertCanSeeTableRecords($records, inOrder: true)
+            ->sortTable('payment_state', 'desc')
+            ->assertCanSeeTableRecords(array_reverse($records), inOrder: true);
+    }
+
+    public function test_charges_count_column_sorts_using_its_query_alias(): void
+    {
+        PartnerCharge::factory()->create(['expense_id' => $this->currentPartial->id]);
+        PartnerCharge::factory()->count(2)->create(['expense_id' => $this->previousPaid->id]);
+
+        Livewire::test(ListExpenses::class)
+            ->set('activeTab', 'all')
+            ->sortTable('charges_count', 'asc')
+            ->assertCanSeeTableRecords([$this->currentRegistered, $this->currentPartial, $this->previousPaid], inOrder: true)
+            ->sortTable('charges_count', 'desc')
+            ->assertCanSeeTableRecords([$this->previousPaid, $this->currentPartial, $this->currentRegistered], inOrder: true);
     }
 
     public function test_list_shows_current_tab_by_default_without_future_expenses(): void
@@ -247,11 +376,25 @@ class ExpensesListOverviewTest extends TestCase
         try {
             $options = $widget->getPeriodOptions();
 
-            $this->assertSame('marzo 2026', $options['current_month']);
-            $this->assertSame('febrero 2026', $options['previous_month']);
-            $this->assertSame('Año 2026', $options['current_year']);
-            $this->assertSame('2026-03-31', $widget->periodBounds()['to']);
-            $this->assertSame('2026-03-01', $widget->periodBounds()['from']);
+            $this->assertSame([
+                'all' => 'Todo el historial',
+                'current_month' => 'Mes en curso',
+                'previous_month' => 'Mes anterior',
+                'next_month' => 'Próximo mes',
+                'last_3_months' => 'Últimos 3 meses',
+                'custom' => 'Personalizado',
+            ], $options);
+
+            foreach ([
+                'all' => ['from' => null, 'to' => null],
+                'current_month' => ['from' => '2026-03-01', 'to' => '2026-03-31'],
+                'previous_month' => ['from' => '2026-02-01', 'to' => '2026-02-28'],
+                'next_month' => ['from' => '2026-04-01', 'to' => '2026-04-30'],
+                'last_3_months' => ['from' => '2026-01-01', 'to' => '2026-03-31'],
+            ] as $period => $bounds) {
+                $widget->period = $period;
+                $this->assertSame($bounds, $widget->periodBounds());
+            }
         } finally {
             Carbon::setTestNow();
         }

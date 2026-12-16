@@ -15,7 +15,11 @@ class ExpensesOverviewWidget extends Widget
 
     protected int|string|array $columnSpan = 'full';
 
-    public string $period = 'current_month';
+    public string $period = 'all';
+
+    public ?string $customFrom = null;
+
+    public ?string $customTo = null;
 
     /**
      * Períodos disponibles con su etiqueta traducida.
@@ -25,30 +29,44 @@ class ExpensesOverviewWidget extends Widget
     public function getPeriodOptions(): array
     {
         return [
-            'current_month' => now()->translatedFormat('F Y'),
-            'previous_month' => now()->subMonthNoOverflow()->translatedFormat('F Y'),
-            'current_year' => 'Año '.now()->translatedFormat('Y'),
             'all' => 'Todo el historial',
+            'current_month' => 'Mes en curso',
+            'previous_month' => 'Mes anterior',
+            'next_month' => 'Próximo mes',
+            'last_3_months' => 'Últimos 3 meses',
+            'custom' => 'Personalizado',
         ];
     }
 
     /**
-     * Rango del período seleccionado. El límite superior nunca excede hoy:
-     * los gastos futuros no son obligaciones del período.
+     * Los períodos actuales terminan hoy; historial y rangos explícitos incluyen futuros.
      *
-     * @return array{from: ?string, to: string}
+     * @return array{from: ?string, to: ?string}
      */
     public function periodBounds(): array
     {
         $today = today()->toDateString();
+
+        if ($this->period === 'custom') {
+            $dates = ['from' => $this->customFrom, 'to' => $this->customTo];
+
+            return validator($dates, [
+                'from' => ['required', 'date_format:Y-m-d'],
+                'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            ])->passes() ? $dates : ['from' => null, 'to' => null];
+        }
 
         return match ($this->period) {
             'previous_month' => [
                 'from' => now()->subMonthNoOverflow()->startOfMonth()->toDateString(),
                 'to' => now()->subMonthNoOverflow()->endOfMonth()->toDateString(),
             ],
-            'current_year' => ['from' => now()->startOfYear()->toDateString(), 'to' => $today],
-            'all' => ['from' => null, 'to' => $today],
+            'next_month' => [
+                'from' => now()->addMonthNoOverflow()->startOfMonth()->toDateString(),
+                'to' => now()->addMonthNoOverflow()->endOfMonth()->toDateString(),
+            ],
+            'last_3_months' => ['from' => now()->subMonths(2)->startOfMonth()->toDateString(), 'to' => $today],
+            'all' => ['from' => null, 'to' => null],
             default => ['from' => now()->startOfMonth()->toDateString(), 'to' => $today],
         };
     }
@@ -63,7 +81,14 @@ class ExpensesOverviewWidget extends Widget
 
         $summary = Expense::query()
             ->where('status', '!=', ExpenseStatus::Cancelled->value)
-            ->whereDate('expense_date', '<=', $bounds['to'])
+            ->when(
+                $this->period === 'custom' && $bounds['from'] === null,
+                fn (Builder $query): Builder => $query->whereRaw('1 = 0'),
+            )
+            ->when(
+                $bounds['to'],
+                fn (Builder $query, string $to): Builder => $query->whereDate('expense_date', '<=', $to),
+            )
             ->when(
                 $bounds['from'],
                 fn (Builder $query, string $from): Builder => $query->whereDate('expense_date', '>=', $from),

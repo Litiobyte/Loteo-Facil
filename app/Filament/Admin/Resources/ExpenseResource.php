@@ -522,6 +522,7 @@ class ExpenseResource extends Resource
                 TextColumn::make('distribution_type')
                     ->label('Método de distribución')
                     ->toggleable()
+                    ->sortable()
                     ->formatStateUsing(fn (ExpenseDistributionType|string|null $state): string => match ($state instanceof ExpenseDistributionType ? $state : ExpenseDistributionType::from((string) $state)) {
                         ExpenseDistributionType::EqualByPartner => 'Partes iguales',
                         ExpenseDistributionType::ProportionalByHectares => 'Por hectáreas',
@@ -532,6 +533,14 @@ class ExpenseResource extends Resource
                 TextColumn::make('distribution_state')
                     ->label('Estado de distribución')
                     ->toggleable()
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query
+                        ->orderByRaw('CASE WHEN expenses.status = ? THEN 3 WHEN expenses.status IN (?, ?) THEN 2 WHEN DATE(expenses.expense_date) > ? THEN 1 ELSE 0 END '.($direction === 'desc' ? 'desc' : 'asc'), [
+                            ExpenseStatus::Cancelled->value,
+                            ExpenseStatus::Distributed->value,
+                            ExpenseStatus::Paid->value,
+                            today()->toDateString(),
+                        ])
+                        ->orderBy('expenses.id', $direction === 'desc' ? 'desc' : 'asc'))
                     ->badge()
                     ->state(fn (Expense $record): string => match (true) {
                         $record->status === ExpenseStatus::Cancelled => 'cancelled',
@@ -553,11 +562,19 @@ class ExpenseResource extends Resource
                     }),
                 TextColumn::make('charges_count')
                     ->label('Cobros generados')
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('charges_count', $direction))
                     ->formatStateUsing(fn ($state): string => $state > 0 ? "{$state} cobros" : 'Sin cobros')
                     ->toggleable(isToggledHiddenByDefault: false),
                 TextColumn::make('payment_state')
                     ->label('Estado de pago')
                     ->toggleable()
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query
+                        ->orderByRaw('CASE WHEN expenses.status = ? THEN 0 WHEN ROUND(expenses.funded_amount, 2) >= ROUND(expenses.amount, 2) - 0.004 THEN 4 WHEN ROUND(expenses.funded_amount, 2) > 0 THEN 3 WHEN expenses.status = ? AND DATE(expenses.expense_date) > ? THEN 1 ELSE 2 END '.($direction === 'desc' ? 'desc' : 'asc'), [
+                            ExpenseStatus::Cancelled->value,
+                            ExpenseStatus::Registered->value,
+                            today()->toDateString(),
+                        ])
+                        ->orderBy('expenses.id', $direction === 'desc' ? 'desc' : 'asc'))
                     ->badge()
                     ->state(function (Expense $record): string {
                         if ($record->status === ExpenseStatus::Cancelled) {

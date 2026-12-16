@@ -33,6 +33,28 @@
         font-size: 12px;
     }
 
+    .lf-exp-period-controls {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .lf-exp-date-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--lf-text-muted, #5d6b63);
+    }
+
+    .dark .lf-exp-period {
+        color-scheme: dark;
+        background: var(--lf-surface, #111827);
+        color: var(--lf-text, #f3f4f6);
+        border-color: var(--lf-border, #374151);
+    }
+
     .lf-exp-stats {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
