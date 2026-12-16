@@ -23,6 +23,8 @@ use App\Policies\PartnerChargePolicy;
 use App\Policies\PropietarioPolicy;
 use App\Policies\UserPolicy;
 use Filament\Auth\Notifications\ResetPassword;
+use Filament\Support\Assets\Js;
+use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -42,6 +44,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        FilamentAsset::register([
+            Js::make('chilean-number-input', resource_path('js/chilean-number-input.js'))
+                ->html('<script>'.file_get_contents(resource_path('js/chilean-number-input.js')).'</script>'),
+        ]);
+
         // Livewire's direct S3 upload signs an ACL header that R2 does not support.
         config()->set('livewire.temporary_file_upload.disk', 'local');
 

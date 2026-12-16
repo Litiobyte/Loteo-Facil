@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Owners\Services\CommunitySettingsService;
 use App\Filament\Admin\Resources\CollectionResource\Pages\CreateCollection;
 use App\Filament\Admin\Resources\CollectionResource\Pages\ListCollections;
 use App\Filament\Admin\Resources\CommunitySettingResource\Pages\ManageCommunitySettings;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\CreateExpense;
 use App\Filament\Admin\Resources\ExpenseResource\Pages\EditExpense;
+use App\Filament\Admin\Resources\ShareHoldingResource\Pages\ManageShareHoldings;
+use App\Filament\Forms\ChileanNumberInput;
 use App\Filament\Resources\Lotes\Pages\ViewLote;
 use App\Models\Collection;
 use App\Models\CommunitySetting;
@@ -16,10 +19,17 @@ use App\Models\ExpenseCategory;
 use App\Models\Lote;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
+use App\Models\ShareContribution;
 use App\Models\User;
 use App\Support\ChileanNumber;
 use Filament\Facades\Filament;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
+use Filament\Support\Assets\Js;
+use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Component;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -89,7 +99,7 @@ class ChileanNumberInputTest extends TestCase
     {
         $category = ExpenseCategory::factory()->create();
 
-        foreach (['1,5', '1e6', '0', '-1.000', '1.00.000'] as $amount) {
+        foreach (['1,5', '1e6', '0', '-1.000', '1.00.000', '1,000', '1.000,50', '1000.50', '$1000', 'CLP 1000', '1 000', '1000abc'] as $amount) {
             Livewire::test(CreateExpense::class)
                 ->fillForm([
                     'title' => 'Inválido',
@@ -110,6 +120,10 @@ class ChileanNumberInputTest extends TestCase
         $expense = Expense::factory()->create(['amount' => '1234.56', 'distribution_type' => 'equal_by_partner']);
 
         Livewire::test(EditExpense::class, ['record' => $expense->id])
+            ->assertFormFieldIsReadOnly('amount')
+            ->assertFormFieldExists('amount', fn (ChileanNumberInput $field): bool => $field->getMask() === null
+                && $field->getExtraInputAttributes() === []
+                && $field->getHint() === 'Importe histórico: solo lectura.')
             ->fillForm(['notes' => 'Conservar histórico'])
             ->call('save')
             ->assertHasNoFormErrors();
@@ -156,6 +170,7 @@ class ChileanNumberInputTest extends TestCase
                 'collection_method' => 'transferencia',
             ])
             ->set('data.amount', '2.000.000')
+            ->assertSee('$2.000.000')
             ->call('create')
             ->assertHasNoFormErrors();
 
@@ -195,5 +210,142 @@ class ChileanNumberInputTest extends TestCase
             ->assertHasNoTableActionErrors();
 
         $this->assertSame('1000.1250', $settings->fresh()->square_meters_per_share);
+    }
+
+    public function test_form_casts_display_separately_and_reactive_hooks_receive_exact_internal_strings(): void
+    {
+        Livewire::test(ChileanNumberForm::class, [
+            'initial' => ['integer' => '90071992547409931234567890', 'decimal' => '1000.50', 'surface' => '1000.1250'],
+        ])
+            ->assertSet('data.integer', '90.071.992.547.409.931.234.567.890')
+            ->assertSet('data.decimal', '1.000,5')
+            ->assertSet('data.surface', '1.000,125')
+            ->assertFormSet(['integer' => '90071992547409931234567890', 'decimal' => '1000.5', 'surface' => '1000.125'])
+            ->set('data.integer', '-12.500.000')
+            ->assertSet('reactiveAmount', '-12500000')
+            ->set('data.decimal', '1.000,50')
+            ->set('data.surface', '-1.000,1250')
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertSet('submitted.integer', '-12500000')
+            ->assertSet('submitted.decimal', '1000.50')
+            ->assertSet('submitted.surface', '-1000.1250');
+    }
+
+    public function test_optional_form_values_distinguish_zero_from_empty_and_null(): void
+    {
+        foreach ([null, '', '0', '-0'] as $value) {
+            $expected = $value === '' ? null : $value;
+            Livewire::test(ChileanNumberForm::class)
+                ->set('data.integer', $value)
+                ->set('data.decimal', $value)
+                ->set('data.surface', $value)
+                ->call('save')
+                ->assertHasNoFormErrors()
+                ->assertSet('submitted', ['integer' => $expected, 'decimal' => $expected, 'surface' => $expected]);
+        }
+    }
+
+    public function test_decimal_modes_reject_excess_precision_and_non_chilean_syntax_on_server(): void
+    {
+        foreach ([
+            ['integer', '1,000'], ['integer', '1000.50'], ['integer', "1000\n"],
+            ['decimal', '1.000,501'], ['decimal', '1000.50'], ['decimal', '1e6'],
+            ['surface', '1.000,12501'], ['surface', '1000.1250'], ['surface', '1 000,1250'],
+        ] as [$field, $value]) {
+            Livewire::test(ChileanNumberForm::class)
+                ->set('data.'.$field, $value)
+                ->call('save')
+                ->assertHasFormErrors([$field => 'regex'])
+                ->assertSet('submitted', null);
+        }
+    }
+
+    public function test_rendered_form_uses_one_editor_with_mode_specific_configuration_and_native_wire_binding(): void
+    {
+        Livewire::test(ChileanNumberForm::class)
+            ->assertSeeHtml('window.ChileanNumberInput.mount($el, 0)')
+            ->assertSeeHtml('window.ChileanNumberInput.mount($el, 2)')
+            ->assertSeeHtml('window.ChileanNumberInput.mount($el, 4)')
+            ->assertSeeHtml('wire:model.live="data.integer"')
+            ->assertDontSeeHtml('x-mask')
+            ->assertFormFieldExists('integer', fn (ChileanNumberInput $field): bool => $field->getPrefixLabel() === '$')
+            ->assertFormFieldExists('surface', fn (ChileanNumberInput $field): bool => $field->getPrefixLabel() === null);
+    }
+
+    public function test_decimal_amount_and_four_digit_surface_persist_without_rounding(): void
+    {
+        app(CommunitySettingsService::class)->update([
+            'mode' => 'shares', 'square_meters_per_share' => '1000.1251',
+            'share_precision' => 4, 'authorized_shares' => null,
+        ], 'Precisión de superficie', auth()->user());
+
+        $owner = Propietario::factory()->create();
+        Livewire::test(ManageShareHoldings::class)
+            ->callTableAction('opening', data: [
+                'propietario_id' => $owner->id, 'quantity' => '1', 'amount' => '1.000,50',
+                'operation_key' => 'localized-precision',
+            ])
+            ->assertHasNoTableActionErrors();
+        $this->assertSame('1000.50', ShareContribution::query()->sole()->amount);
+
+        $settings = CommunitySetting::current();
+        Livewire::test(ManageCommunitySettings::class)
+            ->mountTableAction('configure', $settings)
+            ->assertSet('mountedActions.0.data.square_meters_per_share', '1.000,1251')
+            ->set('mountedActions.0.data.square_meters_per_share', '2.000,2501')
+            ->set('mountedActions.0.data.reason', 'Actualizar sin redondear')
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+        $this->assertSame('2000.2501', $settings->fresh()->square_meters_per_share);
+    }
+
+    public function test_editor_asset_is_registered_once_inline_without_breaking_asset_publication(): void
+    {
+        $assets = collect(FilamentAsset::getScripts())
+            ->filter(fn (Js $asset): bool => $asset->getId() === 'chilean-number-input');
+        $this->assertCount(1, $assets);
+        $asset = $assets->sole();
+        $this->assertSame(resource_path('js/chilean-number-input.js'), $asset->getPath());
+        $this->assertStringContainsString('window.ChileanNumberInput =', (string) $asset->getHtml());
+        $this->assertStringNotContainsString('src=', (string) $asset->getHtml());
+    }
+}
+
+class ChileanNumberForm extends Component implements HasSchemas
+{
+    use InteractsWithSchemas;
+
+    public array $data = [];
+
+    public ?array $submitted = null;
+
+    public ?string $reactiveAmount = null;
+
+    public function mount(array $initial = []): void
+    {
+        $this->form->fill($initial);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            ChileanNumberInput::make('integer')->live()
+                ->afterStateUpdated(function (?string $state): void {
+                    $this->reactiveAmount = $state;
+                }),
+            ChileanNumberInput::make('decimal')->decimalAmount(),
+            ChileanNumberInput::make('surface')->surface(),
+        ])->statePath('data');
+    }
+
+    public function save(): void
+    {
+        $this->submitted = $this->form->getState();
+    }
+
+    public function render(): string
+    {
+        return '<div><form wire:submit="save">{{ $this->form }}</form></div>';
     }
 }

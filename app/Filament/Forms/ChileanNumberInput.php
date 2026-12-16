@@ -5,7 +5,6 @@ namespace App\Filament\Forms;
 use App\Support\ChileanNumber;
 use App\Support\ChileanNumberStateCast;
 use Filament\Forms\Components\TextInput;
-use Filament\Support\RawJs;
 use Illuminate\Database\Eloquent\Model;
 
 class ChileanNumberInput extends TextInput
@@ -19,11 +18,14 @@ class ChileanNumberInput extends TextInput
         parent::setUp();
 
         $this->inputMode('decimal')
+            ->prefix('$')
             ->stateCast(new ChileanNumberStateCast)
-            ->mutateStateForValidationUsing(fn (mixed $state): ?string => $state === null || $state === '' || preg_match('/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/D', (string) $state)
+            ->mutateStateForValidationUsing(fn (mixed $state): ?string => $state === null || $state === '' || preg_match($this->inputPattern(), (string) $state)
                 ? ChileanNumber::normalize($state)
                 : 'Formato inválido')
-            ->mask(fn (): ?RawJs => $this->preservesHistoricalAmount() ? null : RawJs::make('/^-?[\\d.]*$/.test($input) ? $money($input, ",", ".", 0) : null'))
+            ->extraInputAttributes(fn (): array => $this->preservesHistoricalAmount()
+                ? []
+                : static::editorAttributes($this->isSurface ? 4 : ($this->allowsDecimalAmount ? 2 : 0)))
             ->readOnly(fn (): bool => $this->preservesHistoricalAmount())
             ->hint(fn (): ?string => $this->preservesHistoricalAmount() ? 'Importe histórico: solo lectura.' : null)
             ->dehydrateStateUsing(fn (mixed $state): mixed => $this->preservesHistoricalAmount()
@@ -44,7 +46,7 @@ class ChileanNumberInput extends TextInput
         $this->isSurface = true;
 
         return $this
-            ->mask(RawJs::make('/^-?[\\d.]*(?:,\\d{0,4})?$/.test($input) ? $money($input, ",", ".", 4) : null'))
+            ->prefix(null)
             ->validationMessages(['regex' => 'Ingrese una superficie válida, con hasta 4 decimales.']);
     }
 
@@ -53,8 +55,31 @@ class ChileanNumberInput extends TextInput
         $this->allowsDecimalAmount = true;
 
         return $this
-            ->mask(RawJs::make('/^-?[\\d.]*(?:,\\d{0,2})?$/.test($input) ? $money($input, ",", ".", 2) : null'))
             ->validationMessages(['regex' => 'Ingrese un monto válido, con hasta 2 decimales.']);
+    }
+
+    /**
+     * Shared with Alpine-only editors whose rows do not belong to a Filament schema.
+     *
+     * @return array<string, string>
+     */
+    public static function editorAttributes(int $decimalPlaces = 0): array
+    {
+        return [
+            'x-init' => "window.ChileanNumberInput.mount(\$el, {$decimalPlaces})",
+            'inputmode' => $decimalPlaces === 0 ? 'numeric' : 'decimal',
+        ];
+    }
+
+    protected function inputPattern(): string
+    {
+        if ($this->preservesHistoricalAmount()) {
+            return '/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/D';
+        }
+
+        $precision = $this->isSurface ? 4 : ($this->allowsDecimalAmount ? 2 : 0);
+
+        return '/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)'.($precision ? '(?:,\d{1,'.$precision.'})?' : '').'$/D';
     }
 
     protected function preservesHistoricalAmount(): bool

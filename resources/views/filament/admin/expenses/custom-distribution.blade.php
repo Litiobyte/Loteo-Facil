@@ -38,7 +38,7 @@
             const abs = Math.max(0, Math.round(cents));
             const whole = Math.floor(abs / 100);
             const dec = abs % 100;
-            return whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + String(dec).padStart(2,'0');
+            return window.ChileanNumberInput.format(whole.toString() + ',' + String(dec).padStart(2,'0'));
         },
         parseMoneyInput(str) {
             if (str === null || str === undefined) return 0;
@@ -376,7 +376,8 @@
                                     </td>
                                     <td class="ced-num">
                                         <template x-if="method==='manual'">
-                                            <input type="text" class="ced-input ced-input-money" inputmode="decimal"
+                                            <input {{ new \Illuminate\View\ComponentAttributeBag(\App\Filament\Forms\ChileanNumberInput::editorAttributes(2)) }}
+                                                type="text" class="ced-input ced-input-money"
                                                  :value="manualValue(r.id) ?? moneyInput(r.cents)"
                                                 x-on:input="setManual(r.id, $event.target.value)"
                                                 x-on:change="setManual(r.id, $event.target.value)"
