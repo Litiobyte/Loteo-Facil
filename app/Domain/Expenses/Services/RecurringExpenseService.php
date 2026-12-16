@@ -4,15 +4,17 @@ namespace App\Domain\Expenses\Services;
 
 use App\Domain\Expenses\Enums\ExpenseStatus;
 use App\Models\Expense;
+use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class RecurringExpenseService
 {
     /**
      * Para reintentar una serie existente, enviar su identificador como head_id.
-     * Los títulos se conservan sin sufijo; las fechas identifican cada instancia.
+     * Cada título incluye el mes de la fecha del gasto.
      *
      * @param  array<string, mixed>  $data
      */
@@ -21,6 +23,10 @@ class RecurringExpenseService
         return DB::transaction(function () use ($data): Expense {
             if (isset($data['head_id'])) {
                 $head = $this->lockHead((int) $data['head_id']);
+                $suffix = ' - '.$this->monthLabel($head->expense_date);
+                $baseTitle = Str::endsWith($head->title, $suffix)
+                    ? Str::beforeLast($head->title, $suffix)
+                    : $head->title;
             } else {
                 Validator::make($data, [
                     'is_recurring' => ['required', 'accepted'],
@@ -39,6 +45,8 @@ class RecurringExpenseService
                 ])->all());
                 $head->is_recurring = true;
                 $head->status = ExpenseStatus::Registered;
+                $baseTitle = $head->title;
+                $head->title = $baseTitle.' - '.$this->monthLabel($head->expense_date);
                 $head->save();
             }
 
@@ -63,7 +71,7 @@ class RecurringExpenseService
                 Expense::query()->create([
                     'expense_category_id' => $head->expense_category_id,
                     'supplier_id' => $head->supplier_id,
-                    'title' => $head->title,
+                    'title' => $baseTitle.' - '.$this->monthLabel($date),
                     'description' => $head->description,
                     'amount' => $head->amount,
                     'expense_date' => $date,
@@ -109,6 +117,11 @@ class RecurringExpenseService
                 $child->update($data);
             }
         });
+    }
+
+    private function monthLabel(CarbonInterface $date): string
+    {
+        return Str::ucfirst($date->copy()->locale('es')->translatedFormat('F y'));
     }
 
     private function lockHead(int $id): Expense

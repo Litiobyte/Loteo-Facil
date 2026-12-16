@@ -39,11 +39,62 @@ class RecurringExpenseServiceTest extends TestCase
         $this->travelTo(now()->setDate(2024, 1, 31));
         $service = app(RecurringExpenseService::class);
         $head = $service->createRecurringSeries($this->seriesData());
+        $this->assertSame('Cuota mensual - Enero 24', $head->title);
         $service->createRecurringSeries(['head_id' => $head->id]);
         $children = Expense::query()->where('parent_expense_id', $head->id)->orderBy('expense_date')->get();
         $this->assertSame(['2024-02-29', '2024-03-31', '2024-04-30'], $children->map(fn ($child) => $child->expense_date->toDateString())->all());
         $this->assertSame(['2024-02-29', '2024-03-31', '2024-04-30'], $children->map(fn ($child) => $child->due_date->toDateString())->all());
+        $this->assertSame(['Cuota mensual - Febrero 24', 'Cuota mensual - Marzo 24', 'Cuota mensual - Abril 24'], $children->pluck('title')->all());
+        $this->assertSame('Cuota mensual - Enero 24', $head->fresh()->title);
         $this->assertTrue($children->every(fn ($child) => $child->status === ExpenseStatus::Registered && $child->is_recurring));
+    }
+
+    public function test_month_titles_follow_expense_dates_across_years_and_retry_missing_instances(): void
+    {
+        $this->travelTo(now()->setDate(2024, 12, 31));
+        $service = app(RecurringExpenseService::class);
+        $head = $service->createRecurringSeries($this->seriesData([
+            'title' => 'Limpieza - Sector norte',
+            'expense_date' => '2024-12-31',
+            'due_date' => '2025-01-10',
+            'recurrence_end_date' => '2025-02-28',
+        ]));
+        $head->children()->whereDate('expense_date', '2025-01-31')->delete();
+
+        $service->createRecurringSeries(['head_id' => $head->id]);
+
+        $this->assertSame('Limpieza - Sector norte - Diciembre 24', $head->fresh()->title);
+        $this->assertSame(
+            ['Limpieza - Sector norte - Enero 25', 'Limpieza - Sector norte - Febrero 25'],
+            $head->children()->orderBy('expense_date')->pluck('title')->all(),
+        );
+    }
+
+    public function test_single_instance_recurring_series_includes_month(): void
+    {
+        $head = app(RecurringExpenseService::class)->createRecurringSeries($this->seriesData([
+            'title' => 'Limpieza',
+            'recurrence_end_date' => '2024-01-31',
+        ]));
+
+        $this->assertSame('Limpieza - Enero 24', $head->title);
+        $this->assertSame(0, $head->children()->count());
+    }
+
+    public function test_retry_legacy_series_preserves_existing_titles(): void
+    {
+        $head = Expense::factory()->create([
+            'title' => 'Limpieza',
+            'expense_date' => '2024-01-31',
+            'due_date' => '2024-01-31',
+            'is_recurring' => true,
+            'recurrence_end_date' => '2024-02-29',
+        ]);
+
+        app(RecurringExpenseService::class)->createRecurringSeries(['head_id' => $head->id]);
+
+        $this->assertSame('Limpieza', $head->fresh()->title);
+        $this->assertSame('Limpieza - Febrero 24', $head->children()->sole()->title);
     }
 
     public function test_maximum_twelve_and_rollback_when_exceeded(): void
