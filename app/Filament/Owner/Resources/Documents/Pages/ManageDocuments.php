@@ -13,11 +13,21 @@ use App\Models\ShareHolding;
 use App\Models\ShareMovement;
 use Filament\Resources\Pages\ManageRecords;
 use Filament\Schemas\Components\Tabs\Tab;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 
 class ManageDocuments extends ManageRecords
 {
     protected static string $resource = DocumentResource::class;
+
+    public function getHeader(): ?View
+    {
+        return view('filament.owner.pages.partials.content-heading', [
+            'title' => $this->getHeading(),
+            'subtitle' => $this->getSubheading(),
+            'icon' => DocumentResource::getNavigationIcon(),
+        ]);
+    }
 
     public static function canAccess(array $parameters = []): bool
     {

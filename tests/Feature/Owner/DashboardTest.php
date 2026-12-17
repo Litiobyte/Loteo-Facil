@@ -48,7 +48,7 @@ class DashboardTest extends TestCase
 
         $this->actingAs($user)->get(Dashboard::getUrl())
             ->assertOk()
-            ->assertSee('Mi comunidad')
+            ->assertSee('Mi resumen')
             ->assertSee(OwnerChargePresentation::concept($charge))
             ->assertSee('MI-LOTE')
             ->assertSee('Saldo a favor')
@@ -74,7 +74,7 @@ class DashboardTest extends TestCase
             ->values()->all();
 
         $this->assertSame([
-            'Mi comunidad', 'Mi participación', 'Mis cobros', 'Mis pagos',
+            'Mi resumen', 'Mi participación', 'Mis cobros', 'Mis pagos',
             'Estado de cuenta', 'Mis Comunicados', 'Todos los documentos', 'Datos del propietario', 'Mis lotes', 'Mapa del Loteo',
         ], $labels);
         $this->assertSame(['Todos los documentos'], collect($groups->first(fn ($group): bool => $group->getLabel() === 'Archivos')->getItems())

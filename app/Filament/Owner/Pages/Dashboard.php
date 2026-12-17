@@ -14,9 +14,9 @@ class Dashboard extends \Filament\Pages\Dashboard
 {
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-home';
 
-    protected static ?string $navigationLabel = 'Mi comunidad';
+    protected static ?string $navigationLabel = 'Mi resumen';
 
-    protected static ?string $title = 'Mi comunidad';
+    protected static ?string $title = 'Mi resumen';
 
     protected string $view = 'filament.owner.pages.dashboard';
 

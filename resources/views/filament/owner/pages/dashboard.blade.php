@@ -14,9 +14,9 @@
         <header class="od-top">
             <div>
                 <div class="od-title-line">
-                    <span class="od-title-icon"><x-filament::icon icon="heroicon-o-user-group" /></span>
+                    <span class="od-title-icon" aria-hidden="true"><x-filament::icon :icon="$this::getNavigationIcon()" /></span>
                     <div>
-                        <h1>Mi comunidad</h1>
+                        <h1>{{ $this->getTitle() }}</h1>
                         <p class="od-muted">Hola, {{ $owner?->nombre ?? auth()->user()?->name }}. Este es el resumen de tu participación.</p>
                     </div>
                 </div>

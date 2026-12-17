@@ -5,7 +5,11 @@
 
     <div class="owner-charges">
         <header class="oc-heading">
-            <div><h1>Mis cobros</h1><p class="oc-muted">Revisa tus obligaciones, vencimientos y montos pendientes.</p></div>
+            @include('filament.owner.pages.partials.content-heading', [
+                'title' => 'Mis cobros',
+                'subtitle' => 'Revisa tus obligaciones, vencimientos y montos pendientes.',
+                'icon' => \App\Filament\Owner\Resources\Cobros\MisCobrosResource::getNavigationIcon(),
+            ])
             <button type="button" class="oc-button" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">
                 <x-filament::icon icon="heroicon-o-arrow-down-tray" /> Exportar CSV
             </button>

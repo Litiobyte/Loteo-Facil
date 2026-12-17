@@ -4,7 +4,11 @@
     @include('filament.owner.pages.partials.mis-pagos-styles')
     <div class="owner-payments">
         <header class="op-heading">
-            <div><h1>Mis pagos</h1><p class="op-muted">Revisa tus pagos y las referencias registradas.</p></div>
+            @include('filament.owner.pages.partials.content-heading', [
+                'title' => 'Mis pagos',
+                'subtitle' => 'Revisa tus pagos y las referencias registradas.',
+                'icon' => \App\Filament\Owner\Resources\Collections\MyCollectionsResource::getNavigationIcon(),
+            ])
             <div class="op-heading-actions">
                 <a href="{{ \App\Filament\Owner\Resources\Collections\MyCollectionsResource::getUrl('create') }}" class="op-button op-button-primary"><x-filament::icon icon="heroicon-o-plus" /> Enviar pago</a>
                 <button type="button" class="op-button" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv"><x-filament::icon icon="heroicon-o-arrow-down-tray" /> Exportar CSV</button>

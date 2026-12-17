@@ -8,6 +8,7 @@ use App\Models\CommunitySetting;
 use App\Models\ShareHolding;
 use App\Support\ChileanNumber;
 use Filament\Resources\Pages\ListRecords;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +17,15 @@ class ListMyShares extends ListRecords
     protected static string $resource = ShareHoldingResource::class;
 
     protected string $view = 'filament.owner.pages.mis-participacion';
+
+    public function getHeader(): ?View
+    {
+        return view('filament.owner.pages.partials.content-heading', [
+            'title' => $this->getHeading(),
+            'subtitle' => $this->getSubheading(),
+            'icon' => ShareHoldingResource::getNavigationIcon(),
+        ]);
+    }
 
     public function getSubheading(): ?string
     {
