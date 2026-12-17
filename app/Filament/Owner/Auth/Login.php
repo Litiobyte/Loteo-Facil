@@ -8,6 +8,7 @@ use App\Support\ChileanRut;
 use Filament\Auth\Pages\Login as BaseLogin;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
+use Illuminate\Contracts\Support\Htmlable;
 
 /**
  * Login del portal propietario: acepta correo o RUT.
@@ -16,6 +17,24 @@ use Filament\Schemas\Components\Component;
  */
 class Login extends BaseLogin
 {
+    public function getHeading(): string|Htmlable|null
+    {
+        if (filled($this->userUndertakingMultiFactorAuthentication)) {
+            return parent::getHeading();
+        }
+
+        return 'Bienvenido a tu comunidad';
+    }
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        if (filled($this->userUndertakingMultiFactorAuthentication)) {
+            return parent::getSubheading();
+        }
+
+        return 'Ingresa a tu cuenta para acceder al portal de propietarios.';
+    }
+
     protected function getEmailFormComponent(): Component
     {
         return TextInput::make('email')

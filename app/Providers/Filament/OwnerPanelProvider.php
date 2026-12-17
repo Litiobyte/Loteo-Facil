@@ -38,6 +38,12 @@ class OwnerPanelProvider extends PanelProvider
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->profile(ChangePassword::class, isSimple: false)
             ->renderHook(
+                PanelsRenderHook::SIMPLE_LAYOUT_START,
+                fn (): string => filament()->auth()->check()
+                    ? ''
+                    : view('filament.owner.auth.login-styles')->render(),
+            )
+            ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
                 fn (): string => view('filament.owner.profile-alert-badge')->render(),
             )
