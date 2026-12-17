@@ -1,4 +1,5 @@
 @use(App\Filament\Owner\Resources\Cobros\MisCobrosResource)
+@use(App\Filament\Owner\Resources\Collections\MyCollectionsResource)
 @use(App\Models\CommunitySetting)
 @use(Illuminate\Support\Number)
 
@@ -8,7 +9,6 @@
     <div class="owner-statement">
         <header class="os-header">
             <div>
-                <p class="os-crumb">Mi comunidad / Finanzas / Estado de cuenta</p>
                 <div class="os-heading">
                     <span class="os-heading-icon"><x-filament::icon icon="heroicon-o-document-text" /></span>
                     <div><h1>Mi estado de cuenta</h1><p class="os-muted">{{ CommunitySetting::displayName() }} · Consulta tus cobros, pagos y saldos</p></div>
@@ -68,43 +68,44 @@
             <div class="os-mainlayout">
                 <div class="os-column">
                     <section class="os-panel">
-                        <div class="os-section-head"><div><h2>Mis cobros</h2><p>Montos originales de los cobros, no tu deuda actual. Tus pagos se descuentan del total por pagar.</p></div><a class="os-link" href="{{ MisCobrosResource::getUrl() }}">Ver todos los cobros →</a></div>
-                        <div class="os-tablewrap">{{ $this->table }}</div>
-                        <div class="os-footer"><span>Estos saldos son actuales y no cambian al filtrar el historial.</span><strong>Total por pagar: {{ Number::currency($resumen['pendiente'], 'CLP', locale: 'es_CL') }}</strong></div>
-                    </section>
-                    <section class="os-panel">
-                        <div class="os-section-head"><div><h2>Mis movimientos</h2><p>Detalle cronológico de cobros y pagos</p></div></div>
+                        <div class="os-section-head">
+                            <div><h2>Mis movimientos</h2><p>Todos tus cobros y pagos · Cobros (+) aumentan la deuda; pagos (−) la reducen.</p></div>
+                            <div class="os-ranges os-movement-filters" role="group" aria-label="Tipo de movimiento">
+                                @foreach (['all' => 'Todos', 'charge' => 'Cobros', 'payment' => 'Pagos'] as $key => $label)
+                                    <button type="button" wire:click="$set('movementType', '{{ $key }}')" aria-pressed="{{ $movementType === $key ? 'true' : 'false' }}">{{ $label }}</button>
+                                @endforeach
+                            </div>
+                        </div>
                         <div class="os-tablewrap">
                             <table class="os-table">
-                                <thead><tr><th>Fecha</th><th>Movimiento</th><th>Tipo</th><th class="os-money">Monto</th></tr></thead>
+                                <thead><tr><th>Fecha</th><th>Movimiento</th><th>Tipo</th><th class="os-money">Monto</th><th>Efecto sobre la deuda</th><th>Detalle</th></tr></thead>
                                 <tbody>
                                     @forelse ($timeline as $event)
-                                        <tr>
+                                        @php
+                                            $isPayment = $event['type'] === 'payment';
+                                            $isNeutral = $event['status'] === 'cancelled' || (float) $event['balance_impact'] === 0.0;
+                                            $detailUrl = $isPayment
+                                                ? MyCollectionsResource::getUrl('view', ['record' => $event['related_id']])
+                                                : MisCobrosResource::getUrl('view', ['record' => $event['related_id']]);
+                                        @endphp
+                                        <tr class="os-movement-row" wire:key="movement-{{ $event['type'] }}-{{ $event['related_id'] }}">
                                             <td class="os-date">{{ $event['date_label'] ?? $event['date']?->format('d/m/Y') ?? 'Desconocida' }}@if ($event['date'])<div class="os-small">{{ $event['date']->format('H:i') }}</div>@endif</td>
                                             <td><strong>{{ $event['description'] }}</strong>@if ($event['category'] ?? null)<div class="os-small">{{ $event['category'] }}</div>@endif</td>
                                             <td><span class="os-badge {{ $event['type'] === 'payment' ? 'os-good' : 'os-warn' }}">{{ $event['type'] === 'payment' ? 'Pago' : 'Cobro' }}{{ $event['status'] === 'cancelled' ? ' (cancelado)' : '' }}</span></td>
-                                            <td class="os-money">{{ Number::currency($event['amount'], 'CLP', locale: 'es_CL') }}</td>
+                                            <td class="os-money {{ $isNeutral ? '' : ($isPayment ? 'os-payment-amount' : 'os-charge-amount') }}">{{ $isNeutral ? '' : ($isPayment ? '− ' : '+ ') }}{{ Number::currency($event['amount'], 'CLP', locale: 'es_CL') }}</td>
+                                            <td>{{ $isNeutral ? 'Sin efecto (anulado o traspaso)' : ($isPayment ? 'Reduce la deuda' : 'Aumenta la deuda') }}</td>
+                                            <td><a class="os-link" href="{{ $detailUrl }}" aria-label="Ver detalle del {{ $isPayment ? 'pago' : 'cobro' }} #{{ $event['related_id'] }}">Ver detalle →</a></td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="4" class="os-empty">Sin movimientos en el período seleccionado.</td></tr>
+                                        <tr><td colspan="6" class="os-empty">Sin movimientos en el período seleccionado.</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>
                         </div>
-                        <div class="os-footer">Mostrando {{ $timeline->count() }} de {{ $movementCount }} movimientos · Hasta 10 movimientos recientes del período.</div>
-                    </section>
-                    <section class="os-panel">
-                        <div class="os-section-head"><div><h2>Comparación mes a mes</h2><p>Últimos tres meses · Independiente del filtro de movimientos. La diferencia monetaria no incluye ajustes ni representa el saldo actual.</p></div></div>
-                        <div class="os-tablewrap">
-                            <table class="os-table">
-                                <thead><tr><th>Mes</th><th>Cobros</th><th>Recaudaciones</th><th>Diferencia monetaria</th><th>Tendencia</th></tr></thead>
-                                <tbody>
-                                    @foreach ($monthComparison as $month)
-                                        <tr><td>{{ $month['month'] }}</td><td>{{ Number::currency($month['charges'], 'CLP', locale: 'es_CL') }}</td><td>{{ Number::currency($month['collections'], 'CLP', locale: 'es_CL') }}</td><td>{{ Number::currency($month['balance'], 'CLP', locale: 'es_CL') }}</td><td>{{ ['up' => 'En aumento', 'down' => 'En descenso', 'neutral' => 'Sin variación'][$month['trend']] }}</td></tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
+                        <div class="os-pagination">
+                            <x-filament::pagination :paginator="$timeline" :page-options="[10, 25, 50, 100]" current-page-option-property="movementsPerPage" />
                         </div>
+                        <div class="os-footer"><span>Estos saldos son actuales y no cambian al filtrar el historial.</span><strong>Total por pagar: {{ Number::currency($resumen['pendiente'], 'CLP', locale: 'es_CL') }}</strong></div>
                     </section>
                 </div>
                 <aside class="os-column">
@@ -117,6 +118,48 @@
                             <div class="os-sumline os-final"><span>Saldo pendiente actual</span><strong>{{ Number::currency($resumen['pendiente'], 'CLP', locale: 'es_CL') }}</strong></div>
                             <p class="os-note">Tus pagos registrados reducen el total por pagar. El saldo también contempla los saldos iniciales y ajustes de tu cuenta, que no son pagos. Este resumen es acumulado; el filtro de fechas solo afecta a «Pagado en el período» y a la tabla de movimientos.</p>
                         </div>
+                    </section>
+                    <section class="os-panel">
+                        <div class="os-section-head"><div><h2>Comparación mes a mes</h2><p>Tus cobros y pagos de los últimos tres meses · Independiente del filtro de movimientos.</p></div></div>
+                        @php
+                            $chartSeries = ['charges' => 'Cobros', 'collections' => 'Pagos'];
+                            $chartMax = max(1, collect($monthComparison)->flatMap(fn ($month) => [
+                                $month['charges'], $month['collections'],
+                            ])->max() ?? 0);
+                        @endphp
+                        <figure class="os-chart" aria-label="Gráfico de barras verticales de cobros y pagos del propietario">
+                            <figcaption class="os-chart-legend">
+                                @foreach ($chartSeries as $key => $label)
+                                    <span><i class="os-chart-swatch os-series-{{ $key }}" aria-hidden="true"></i>{{ $label }}</span>
+                                @endforeach
+                            </figcaption>
+                            <p class="os-small">Montos en pesos chilenos · Escala común desde cero</p>
+                            <div class="os-chart-scroll">
+                            <div class="os-chart-plot">
+                            @foreach ($monthComparison as $month)
+                                <div class="os-chart-month">
+                                    <div class="os-chart-bars">
+                                    @foreach ($chartSeries as $key => $label)
+                                        @php
+                                            $value = $month[$key];
+                                            $barHeight = round($value / $chartMax * 100, 4);
+                                        @endphp
+                                        <div class="os-chart-column">
+                                            <div class="os-chart-track">
+                                                <div class="os-chart-bar os-series-{{ $key }}" style="height: {{ $barHeight }}%;">
+                                                    <strong class="os-chart-value">{{ Number::currency($value, 'CLP', locale: 'es_CL') }}</strong>
+                                                </div>
+                                            </div>
+                                            <span class="os-chart-label">{{ $label }}</span>
+                                        </div>
+                                    @endforeach
+                                    </div>
+                                    <h3>{{ $month['month'] }}</h3>
+                                </div>
+                            @endforeach
+                            </div>
+                            </div>
+                        </figure>
                     </section>
                     <section class="os-panel">
                         <div class="os-section-head"><div><h2>¿Necesitas ayuda?</h2><p>Entiende los conceptos de tu estado de cuenta</p></div></div>

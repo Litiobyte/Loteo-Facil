@@ -2,30 +2,21 @@
 
 namespace App\Filament\Owner\Pages;
 
-use App\Domain\Charges\Enums\ChargeStatus;
 use App\Domain\Statements\Services\PartnerStatementService;
 use App\Filament\Components\DateShortcuts;
-use App\Filament\Owner\Resources\Cobros\MisCobrosResource;
-use App\Models\CommunitySetting;
-use App\Models\PartnerCharge;
-use App\Support\ChargeSettlementPresentation;
 use App\Support\OwnerChargePresentation;
 use BackedEnum;
-use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Concerns\InteractsWithTable;
-use Filament\Tables\Contracts\HasTable;
-use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Livewire\WithPagination;
 use UnitEnum;
 
-class EstadoDeCuenta extends Page implements HasTable
+class EstadoDeCuenta extends Page
 {
-    use InteractsWithTable;
+    use WithPagination;
 
     protected static string|UnitEnum|null $navigationGroup = 'Finanzas';
 
@@ -42,6 +33,10 @@ class EstadoDeCuenta extends Page implements HasTable
     public ?string $hasta = null;
 
     public string $quickFilter = 'all';
+
+    public string $movementType = 'all';
+
+    public int $movementsPerPage = 10;
 
     /** @var array<int, array{month: string, charges: float, collections: float, balance: float, trend: string}> */
     public array $monthComparison = [];
@@ -66,7 +61,7 @@ class EstadoDeCuenta extends Page implements HasTable
 
     public function getHeading(): string
     {
-        return 'Estado de cuenta · '.CommunitySetting::displayName();
+        return '';
     }
 
     public function getMaxContentWidth(): Width|string|null
@@ -86,13 +81,16 @@ class EstadoDeCuenta extends Page implements HasTable
 
     public function updated(string $name): void
     {
+        if (in_array($name, ['desde', 'hasta', 'movementType', 'movementsPerPage'], true)) {
+            $this->resetPage();
+        }
+
         if (! in_array($name, ['desde', 'hasta'], true)) {
             return;
         }
 
         $this->quickFilter = 'custom';
         $this->monthComparison = $this->calculateMonthComparison();
-        $this->resetTable();
     }
 
     public function setQuickFilter(string $key): void
@@ -121,7 +119,7 @@ class EstadoDeCuenta extends Page implements HasTable
         }
 
         $this->monthComparison = $this->calculateMonthComparison();
-        $this->resetTable();
+        $this->resetPage();
     }
 
     protected function getViewData(): array
@@ -178,75 +176,32 @@ class EstadoDeCuenta extends Page implements HasTable
             ->sortBy('due_date')
             ->values();
 
+        $timeline = OwnerChargePresentation::timeline($statement['timeline'], $statement['charges'])
+            ->whereIn('type', ['charge', 'payment'])
+            ->when($this->movementType !== 'all', fn ($movements) => $movements->where('type', $this->movementType))
+            ->values();
+
+        $perPage = in_array($this->movementsPerPage, [10, 25, 50, 100], true) ? $this->movementsPerPage : 10;
+        $page = $this->getPage();
+        $movements = new LengthAwarePaginator(
+            $timeline->forPage($page, $perPage)->values(),
+            $timeline->count(),
+            $perPage,
+            $page,
+            ['path' => LengthAwarePaginator::resolveCurrentPath()],
+        );
+
         return [
             'statement' => $statement,
             'debtByCategory' => $debtByCategory,
             'pendingCharges' => $pendingCharges,
             'resumen' => $resumen,
             'desglose' => $desglose,
-            'timeline' => OwnerChargePresentation::timeline($statement['timeline'], $statement['charges'])->whereIn('type', ['charge', 'payment'])->take(10),
-            'movementCount' => $statement['timeline']->whereIn('type', ['charge', 'payment'])->count(),
+            'timeline' => $movements,
+            'movementCount' => $timeline->count(),
             'monthComparison' => $this->monthComparison,
             'periodPaid' => (float) $statement['collections']->where('status.value', '!=', 'cancelled')->sum('amount'),
         ];
-    }
-
-    public function table(Table $table): Table
-    {
-        return $table
-            ->query(function (): Builder {
-                $propietarioId = Auth::user()?->propietario?->id;
-
-                $query = ChargeSettlementPresentation::withAmounts(PartnerCharge::query())
-                    ->with('expense.category')
-                    ->where('propietario_id', $propietarioId)
-                    ->orderBy('due_date')
-                    ->limit(10);
-
-                return $query;
-            })
-            ->columns([
-                TextColumn::make('description')
-                    ->label('Concepto')
-                    ->searchable()
-                    ->sortable()
-                    ->state(fn (PartnerCharge $record): string => OwnerChargePresentation::concept($record))
-                    ->description(fn (PartnerCharge $record): ?string => OwnerChargePresentation::category($record)),
-                TextColumn::make('amount')
-                    ->label('Monto original')
-                    ->money('CLP', locale: 'es_CL')
-                    ->sortable(),
-                TextColumn::make('due_date')
-                    ->label('Vencimiento')
-                    ->date('d/m/Y')
-                    ->sortable(),
-                TextColumn::make('status')
-                    ->label('Estado')
-                    ->badge()
-                    ->formatStateUsing(fn (PartnerCharge $record): string => MisCobrosResource::statusLabel($record->status))
-                    ->color(function (ChargeStatus|string $state): string {
-                        $status = $state instanceof ChargeStatus ? $state : ChargeStatus::from($state);
-
-                        return match ($status) {
-                            ChargeStatus::Pending => 'danger',
-                            ChargeStatus::Partial => 'warning',
-                            ChargeStatus::Paid => 'success',
-                            ChargeStatus::Cancelled => 'gray',
-                            ChargeStatus::Consolidated => 'gray',
-                        };
-                    }),
-            ])
-            ->recordActions([
-                Action::make('ver_detalle')
-                    ->label('Ver detalle')
-                    ->color('gray')
-                    ->url(fn (PartnerCharge $record): string => MisCobrosResource::getUrl('view', ['record' => $record])),
-            ])
-            ->searchable(['expense.title'])
-            ->defaultSort('due_date', 'asc')
-            ->paginated(false)
-            ->emptyStateHeading('No hay cobros pendientes')
-            ->emptyStateDescription('No tienes obligaciones con saldo por pagar.');
     }
 
     /**
