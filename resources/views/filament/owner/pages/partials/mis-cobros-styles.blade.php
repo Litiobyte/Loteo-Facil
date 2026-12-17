@@ -9,7 +9,6 @@
     .owner-charges :is(button, a, input):focus-visible { outline: 3px solid #8acdad; outline-offset: 2px; }
     .owner-charges button { cursor: pointer; }
     .owner-charges svg { width: 18px; height: 18px; flex-shrink: 0; }
-    .oc-crumb { font-size: 12px; color: var(--oc-muted); margin-bottom: 9px; }
     .oc-heading, .oc-metric-top, .oc-panel-head, .oc-footer { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
     .oc-heading { margin-bottom: 27px; }
     .owner-charges h1 { font-size: 29px; letter-spacing: -1.1px; font-weight: 750; margin-bottom: 6px; }

@@ -19,7 +19,6 @@
     .od-top, .od-title-line, .od-controls, .od-stat-top, .od-panel-head, .od-due, .od-due-left, .od-toolbar, .od-footer, .od-holding { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
     .od-top { align-items: flex-start; margin-bottom: 26px; flex-wrap: wrap; }
     .od-title-line { justify-content: flex-start; }
-    .od-kicker { color: var(--od-muted); font-size: 12px; margin-bottom: 10px; }
     .od-title-icon { width: 54px; height: 54px; border-radius: 15px; display: grid; place-items: center; background: var(--od-green-bg); color: var(--od-green-dark); flex-shrink: 0; }
     .od-title-icon svg { width: 28px; height: 28px; }
     .od-controls { flex-wrap: wrap; gap: 8px; }

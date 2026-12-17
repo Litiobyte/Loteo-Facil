@@ -3,7 +3,6 @@
 <x-filament-panels::page>
     @include('filament.owner.pages.partials.mis-pagos-styles')
     <div class="owner-payments">
-        <p class="op-crumb">Mi comunidad / Finanzas / Mis pagos</p>
         <header class="op-heading">
             <div><h1>Mis pagos</h1><p class="op-muted">Revisa tus pagos y las referencias registradas.</p></div>
             <div class="op-heading-actions">

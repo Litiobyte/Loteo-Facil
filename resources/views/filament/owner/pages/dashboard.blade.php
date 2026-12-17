@@ -13,7 +13,6 @@
     <div class="owner-dashboard">
         <header class="od-top">
             <div>
-                <p class="od-kicker">Inicio / Mi comunidad</p>
                 <div class="od-title-line">
                     <span class="od-title-icon"><x-filament::icon icon="heroicon-o-user-group" /></span>
                     <div>

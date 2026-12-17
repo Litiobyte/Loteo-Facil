@@ -34,6 +34,7 @@ class OwnerPanelProvider extends PanelProvider
         return $panel
             ->id('owner')
             ->path('propietario')
+            ->breadcrumbs(false)
             ->login(Login::class)
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->profile(ChangePassword::class, isSimple: false)

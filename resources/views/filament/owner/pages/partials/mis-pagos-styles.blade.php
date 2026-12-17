@@ -4,7 +4,6 @@
     .owner-payments :is(button,a,input):focus-visible { outline:3px solid #b1dec2; outline-offset:2px; }
     .owner-payments button { cursor:pointer; }
     .owner-payments svg { width:18px; height:18px; flex-shrink:0; }
-    .op-crumb { font-size:12px; color:var(--op-muted); margin-bottom:8px; }
     .op-heading,.op-metric-top,.op-panel-head,.op-footer { display:flex; justify-content:space-between; align-items:center; gap:16px; }
     .op-heading { margin-bottom:25px; }
     .owner-payments h1 { font-size:29px; font-weight:750; letter-spacing:-.8px; margin-bottom:5px; }

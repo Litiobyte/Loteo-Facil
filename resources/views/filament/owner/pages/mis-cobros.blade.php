@@ -4,7 +4,6 @@
     @include('filament.owner.pages.partials.mis-cobros-styles')
 
     <div class="owner-charges">
-        <p class="oc-crumb">Mi comunidad › Finanzas › Mis cobros</p>
         <header class="oc-heading">
             <div><h1>Mis cobros</h1><p class="oc-muted">Revisa tus obligaciones, vencimientos y montos pendientes.</p></div>
             <button type="button" class="oc-button" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">
