@@ -89,22 +89,32 @@ class UserResource extends Resource
                 TextColumn::make('name')
                     ->label('Nombre')
                     ->sortable()
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
                 TextColumn::make('email')
                     ->label('Correo electrónico')
                     ->sortable()
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
                 TextColumn::make('owner_access')
                     ->label('Acceso propietario')
                     ->state(fn (User $record): string => $record->propietario
                         ? $record->propietario->nombre_completo.($record->secondary_propietario_id ? ' (solo lectura)' : ' (principal)')
-                        : 'Sin asociar'),
+                        : 'Sin asociar')
+                    ->toggleable()
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(
+                        Propietario::query()
+                            ->selectRaw("CONCAT(COALESCE(nombre, ''), ' ', COALESCE(apellido, ''))")
+                            ->whereColumn('propietarios.user_id', 'users.id'),
+                        $direction,
+                    )),
                 TextColumn::make('status')
                     ->label('Estado')
                     ->state(fn (User $record): string => $record->isBlocked() ? 'Bloqueado' : 'Activo')
                     ->badge()
                     ->color(fn (string $state): string => $state === 'Bloqueado' ? 'danger' : 'success')
-                    ->toggleable(),
+                    ->toggleable()
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('blocked_at', $direction)),
                 TextColumn::make('roles.name')
                     ->label('Rol')
                     ->sortable(query: function (Builder $query, string $direction): Builder {

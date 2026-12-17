@@ -164,7 +164,11 @@ class ShareHoldingResource extends Resource
             ->toggleable();
         $table->getColumn('quantity')->sortable()->toggleable();
         $table->getColumn('square_meters_per_share')->sortable()->toggleable();
-        $table->getColumn('equivalent_area')->toggleable();
+        $table->getColumn('equivalent_area')
+            ->toggleable()
+            ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderByRaw(
+                '`quantity` * `square_meters_per_share` '.$direction,
+            ));
         $table->getColumn('acquired_at')->sortable()->toggleable();
         $table->getColumn('status')->sortable()->toggleable();
 

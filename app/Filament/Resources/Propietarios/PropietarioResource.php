@@ -15,6 +15,7 @@ use App\Models\CommunitySetting;
 use App\Models\Comuna;
 use App\Models\Propietario;
 use App\Models\Region;
+use App\Models\ShareHolding;
 use App\Models\User;
 use App\Rules\ValidChileanRut;
 use App\Support\AdminTableColumns;
@@ -204,29 +205,48 @@ class PropietarioResource extends Resource
                 TextColumn::make('status')
                     ->label('Estado')
                     ->badge()
+                    ->sortable()
+                    ->toggleable()
                     ->formatStateUsing(fn (PropietarioStatus|string $state): string => ($state instanceof PropietarioStatus ? $state : PropietarioStatus::from($state))->getLabel())
                     ->color(fn (PropietarioStatus|string $state): string => ($state instanceof PropietarioStatus ? $state : PropietarioStatus::from($state)) === PropietarioStatus::Active ? 'success' : 'gray'),
                 TextColumn::make('share_quantity')->label('Acciones vigentes')
                     ->toggleable()
                     ->visible(fn (): bool => CommunitySetting::current()->usesShares())
-                    ->state(fn (Propietario $record): string => $record->shareTotals()['quantity']),
+                    ->state(fn (Propietario $record): string => $record->shareTotals()['quantity'])
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(
+                        ShareHolding::query()
+                            ->selectRaw('COALESCE(SUM(quantity), 0)')
+                            ->whereColumn('share_holdings.propietario_id', 'propietarios.id')
+                            ->where('status', 'active'),
+                        $direction,
+                    )),
                 TextColumn::make('share_area')->label('Superficie equivalente (ha)')
                     ->toggleable()
                     ->visible(fn (): bool => CommunitySetting::current()->usesShares())
                     ->state(fn (Propietario $record): string => $record->shareTotals()['square_meters'])
-                    ->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::formatHectares($state)),
+                    ->formatStateUsing(fn (mixed $state): ?string => ChileanNumber::formatHectares($state))
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy(
+                        ShareHolding::query()
+                            ->selectRaw('COALESCE(SUM(quantity * square_meters_per_share), 0)')
+                            ->whereColumn('share_holdings.propietario_id', 'propietarios.id')
+                            ->where('status', 'active'),
+                        $direction,
+                    )),
                 TextColumn::make('nombre_completo')
                     ->label('Nombre')
                     ->sortable(['nombre', 'apellido'])
-                    ->searchable(['nombre', 'apellido']),
+                    ->searchable(['nombre', 'apellido'])
+                    ->toggleable(),
                 TextColumn::make('rut')
                     ->label('RUT')
                     ->sortable()
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
                 TextColumn::make('email')
                     ->label('Correo electrónico')
                     ->sortable()
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
                 TextColumn::make('lotes_asignados_count')
                     ->toggleable()
                     ->visible(fn (): bool => CommunitySetting::current()->usesLots())
