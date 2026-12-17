@@ -10,6 +10,7 @@ use App\Filament\Owner\Resources\Cobros\Pages\ViewCobro;
 use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\PartnerCharge;
 use App\Support\ChargeSettlementPresentation;
+use App\Support\OwnerChargePresentation;
 use BackedEnum;
 use Filament\Actions\ViewAction;
 use Filament\Resources\Resource;
@@ -89,6 +90,7 @@ class MisCobrosResource extends Resource
                     );
             })
             ->defaultSort('due_date', 'asc')
+            ->searchable(['expense.title'])
             ->columns([
                 TextColumn::make('consolidation')
                     ->label('Consolidación')
@@ -105,8 +107,9 @@ class MisCobrosResource extends Resource
                     ->sortable()
                     ->searchable(),
                 TextColumn::make('description')
-                    ->label('Descripción')
-                    ->limit(40)
+                    ->label('Concepto')
+                    ->state(fn (PartnerCharge $record): string => OwnerChargePresentation::concept($record))
+                    ->description(fn (PartnerCharge $record): ?string => OwnerChargePresentation::category($record))
                     ->searchable(),
                 TextColumn::make('expense.expense_date')
                     ->label('Fecha Gasto')
@@ -175,7 +178,9 @@ class MisCobrosResource extends Resource
             return ChargeSettlementPresentation::withAmounts(parent::getEloquentQuery())->whereRaw('1 = 0');
         }
 
-        return ChargeSettlementPresentation::withAmounts(parent::getEloquentQuery())->where('propietario_id', $propietarioId);
+        return ChargeSettlementPresentation::withAmounts(parent::getEloquentQuery())
+            ->with('expense.category')
+            ->where('propietario_id', $propietarioId);
     }
 
     public static function canCreate(): bool

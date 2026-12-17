@@ -100,7 +100,7 @@
                                         @forelse ($movements as $movement)
                                             <tr wire:key="movement-{{ $movement['type'] }}-{{ $movement['related_id'] }}">
                                                 <td class="od-date">{{ $movement['date_label'] ?? $movement['date']?->format('d/m/Y') ?? 'Desconocida' }}</td>
-                                                <td>{{ $movement['description'] }}</td>
+                                                <td>{{ $movement['description'] }}@if ($movement['category'] ?? null)<div class="od-small">{{ $movement['category'] }}</div>@endif</td>
                                                 <td><span class="od-tag {{ $movement['type'] === 'payment' ? 'od-success' : '' }}">{{ $movement['type'] === 'payment' ? 'Pago' : 'Cobro' }}{{ $movement['status'] === 'cancelled' ? ' (cancelado)' : '' }}</span></td>
                                                 <td class="od-sum">{{ Number::currency($movement['amount'], 'CLP', locale: 'es_CL') }}</td>
                                             </tr>

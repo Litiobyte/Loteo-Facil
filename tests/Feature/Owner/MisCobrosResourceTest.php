@@ -10,6 +10,7 @@ use App\Filament\Owner\Resources\Cobros\Pages\ViewCobro;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
+use App\Support\OwnerChargePresentation;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -39,8 +40,8 @@ class MisCobrosResourceTest extends TestCase
         $this->actingAs($user);
 
         $this->get(MisCobrosResource::getUrl())->assertOk()
-            ->assertSee('Detalle de mis cobros')->assertSee('Mi cobro vencido')
-            ->assertSee('Emitido')->assertSee('Mi cobro consolidado')->assertDontSee('Aplicaciones')
+            ->assertSee('Detalle de mis cobros')->assertSee(OwnerChargePresentation::concept($pending))
+            ->assertSee('Emitido')->assertSee(OwnerChargePresentation::concept($consolidated))->assertDontSee('Aplicaciones')
             ->assertDontSee('Cobro privado ajeno');
 
         Livewire::test(ListMisCobros::class)
@@ -96,7 +97,7 @@ class MisCobrosResourceTest extends TestCase
     public function test_export_respects_owner_search_and_tab_and_neutralizes_formulas(): void
     {
         [$user, $owner] = $this->createOwner();
-        PartnerCharge::factory()->create(['propietario_id' => $owner->id, 'description' => '=HYPERLINK("example")', 'status' => ChargeStatus::Partial, 'amount' => 15000, 'paid_amount' => 5000]);
+        PartnerCharge::factory()->create(['propietario_id' => $owner->id, 'charge_type' => 'opening_balance', 'expense_id' => null, 'description' => '=HYPERLINK("example")', 'status' => ChargeStatus::Partial, 'amount' => 15000, 'paid_amount' => 5000]);
         PartnerCharge::factory()->create(['propietario_id' => $owner->id, 'description' => 'Historial consolidado', 'status' => ChargeStatus::Consolidated]);
         PartnerCharge::factory()->create(['description' => 'Exportación privada ajena']);
         $this->actingAs($user);

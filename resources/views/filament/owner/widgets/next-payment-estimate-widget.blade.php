@@ -18,7 +18,10 @@
                     @foreach ($charges as $charge)
                         <div class="flex items-center justify-between px-3 py-2 text-sm">
                             <div>
-                                <p class="font-medium text-gray-900 dark:text-white">#{{ $charge->id }} - {{ $charge->description ?: 'Cobro sin descripción' }}</p>
+                                <p class="font-medium text-gray-900 dark:text-white">#{{ $charge->id }} - {{ \App\Support\OwnerChargePresentation::concept($charge) }}</p>
+                                @if ($category = \App\Support\OwnerChargePresentation::category($charge))
+                                    <p class="text-gray-500 dark:text-gray-400">{{ $category }}</p>
+                                @endif
                                 <p class="text-gray-500 dark:text-gray-400">Vence: {{ Carbon::parse($charge->due_date)->format('d/m/Y') }}</p>
                             </div>
                             <div class="font-semibold text-gray-900 dark:text-white">

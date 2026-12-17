@@ -9,6 +9,7 @@ use App\Filament\Owner\Resources\Cobros\MisCobrosResource;
 use App\Models\CommunitySetting;
 use App\Models\PartnerCharge;
 use App\Support\ChargeSettlementPresentation;
+use App\Support\OwnerChargePresentation;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -183,7 +184,7 @@ class EstadoDeCuenta extends Page implements HasTable
             'pendingCharges' => $pendingCharges,
             'resumen' => $resumen,
             'desglose' => $desglose,
-            'timeline' => $statement['timeline']->whereIn('type', ['charge', 'payment'])->take(10),
+            'timeline' => OwnerChargePresentation::timeline($statement['timeline'], $statement['charges'])->whereIn('type', ['charge', 'payment'])->take(10),
             'movementCount' => $statement['timeline']->whereIn('type', ['charge', 'payment'])->count(),
             'monthComparison' => $this->monthComparison,
             'periodPaid' => (float) $statement['collections']->where('status.value', '!=', 'cancelled')->sum('amount'),
@@ -197,6 +198,7 @@ class EstadoDeCuenta extends Page implements HasTable
                 $propietarioId = Auth::user()?->propietario?->id;
 
                 $query = ChargeSettlementPresentation::withAmounts(PartnerCharge::query())
+                    ->with('expense.category')
                     ->where('propietario_id', $propietarioId)
                     ->orderBy('due_date')
                     ->limit(10);
@@ -208,7 +210,8 @@ class EstadoDeCuenta extends Page implements HasTable
                     ->label('Concepto')
                     ->searchable()
                     ->sortable()
-                    ->formatStateUsing(fn (?string $state): string => $state ?: 'Cobro sin descripción'),
+                    ->state(fn (PartnerCharge $record): string => OwnerChargePresentation::concept($record))
+                    ->description(fn (PartnerCharge $record): ?string => OwnerChargePresentation::category($record)),
                 TextColumn::make('amount')
                     ->label('Monto original')
                     ->money('CLP', locale: 'es_CL')
@@ -239,6 +242,7 @@ class EstadoDeCuenta extends Page implements HasTable
                     ->color('gray')
                     ->url(fn (PartnerCharge $record): string => MisCobrosResource::getUrl('view', ['record' => $record])),
             ])
+            ->searchable(['expense.title'])
             ->defaultSort('due_date', 'asc')
             ->paginated(false)
             ->emptyStateHeading('No hay cobros pendientes')

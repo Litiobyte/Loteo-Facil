@@ -14,6 +14,7 @@ use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\ShareHolding;
 use App\Models\User;
+use App\Support\OwnerChargePresentation;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -37,7 +38,7 @@ class DashboardTest extends TestCase
     public function test_dashboard_route_renders_real_scoped_data_and_preserves_existing_details(): void
     {
         [$user, $owner] = $this->createOwner();
-        PartnerCharge::factory()->create([
+        $charge = PartnerCharge::factory()->create([
             'propietario_id' => $owner->id, 'description' => 'Mantención propia',
             'amount' => 45000, 'paid_amount' => 0, 'due_date' => today()->addDays(3),
         ]);
@@ -48,7 +49,7 @@ class DashboardTest extends TestCase
         $this->actingAs($user)->get(Dashboard::getUrl())
             ->assertOk()
             ->assertSee('Mi comunidad')
-            ->assertSee('Mantención propia')
+            ->assertSee(OwnerChargePresentation::concept($charge))
             ->assertSee('MI-LOTE')
             ->assertSee('Saldo a favor')
             ->assertSee('Total por pagar')

@@ -81,7 +81,7 @@
                                     @forelse ($timeline as $event)
                                         <tr>
                                             <td class="os-date">{{ $event['date_label'] ?? $event['date']?->format('d/m/Y') ?? 'Desconocida' }}@if ($event['date'])<div class="os-small">{{ $event['date']->format('H:i') }}</div>@endif</td>
-                                            <td><strong>{{ $event['description'] }}</strong></td>
+                                            <td><strong>{{ $event['description'] }}</strong>@if ($event['category'] ?? null)<div class="os-small">{{ $event['category'] }}</div>@endif</td>
                                             <td><span class="os-badge {{ $event['type'] === 'payment' ? 'os-good' : 'os-warn' }}">{{ $event['type'] === 'payment' ? 'Pago' : 'Cobro' }}{{ $event['status'] === 'cancelled' ? ' (cancelado)' : '' }}</span></td>
                                             <td class="os-money">{{ Number::currency($event['amount'], 'CLP', locale: 'es_CL') }}</td>
                                         </tr>

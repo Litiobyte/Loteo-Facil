@@ -50,8 +50,9 @@ class NextCollectionEstimateWidget extends Widget
         return [
             'hasCharges' => true,
             'charges' => (clone $baseQuery)
+                ->with('expense.category')
                 ->limit(5)
-                ->get(['id', 'description', 'remaining_amount', 'due_date']),
+                ->get(['id', 'expense_id', 'charge_type', 'description', 'remaining_amount', 'due_date']),
             'remainingCount' => max(0, $count - 5),
             'totalAmount' => (float) (clone $baseQuery)->sum('remaining_amount'),
             'nearestDueDate' => (clone $baseQuery)->value('due_date'),

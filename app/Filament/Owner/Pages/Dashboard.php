@@ -4,6 +4,7 @@ namespace App\Filament\Owner\Pages;
 
 use App\Domain\Statements\Services\PartnerStatementService;
 use App\Models\CommunitySetting;
+use App\Support\OwnerChargePresentation;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
@@ -53,7 +54,7 @@ class Dashboard extends \Filament\Pages\Dashboard
         $settings = CommunitySetting::query()->find(1);
         $statement = $owner ? app(PartnerStatementService::class)->generateStatement($owner) : null;
         $movements = $statement
-            ? $statement['timeline']->filter(fn (array $movement): bool => in_array($movement['type'], ['charge', 'payment'], true) && ($this->movementFilter === 'all' || $movement['type'] === $this->movementFilter))
+            ? OwnerChargePresentation::timeline($statement['timeline'], $statement['charges'])->filter(fn (array $movement): bool => in_array($movement['type'], ['charge', 'payment'], true) && ($this->movementFilter === 'all' || $movement['type'] === $this->movementFilter))
             : collect();
         $pending = $statement
             ? $statement['charges']->filter(fn ($charge): bool => in_array($charge->status->value, ['pending', 'partial'], true) && (float) $charge->remaining_amount > 0)

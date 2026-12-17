@@ -10,6 +10,7 @@ use App\Models\Expense;
 use App\Models\PartnerCharge;
 use App\Models\Propietario;
 use App\Models\User;
+use App\Support\OwnerChargePresentation;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -31,7 +32,7 @@ class EstadoDeCuentaTest extends TestCase
     public function test_statement_design_renders_real_data_without_exposing_other_owners(): void
     {
         [$user, $owner] = $this->createOwner();
-        PartnerCharge::factory()->create([
+        $charge = PartnerCharge::factory()->create([
             'propietario_id' => $owner->id,
             'description' => 'Mantención de mi comunidad',
             'amount' => 15000,
@@ -44,7 +45,7 @@ class EstadoDeCuentaTest extends TestCase
             ->assertOk()
             ->assertSee('Mi estado de cuenta')
             ->assertSee('Saldo pendiente actual')
-            ->assertSee('Mantención de mi comunidad')
+            ->assertSee(OwnerChargePresentation::concept($charge))
             ->assertSee('Mis movimientos')
             ->assertSee('Hasta 10 movimientos recientes del período.')
             ->assertDontSee('Tienes 1 cobros vencidos')

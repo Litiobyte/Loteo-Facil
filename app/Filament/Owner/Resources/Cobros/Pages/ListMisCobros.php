@@ -5,6 +5,7 @@ namespace App\Filament\Owner\Resources\Cobros\Pages;
 use App\Domain\Balances\Services\PartnerBalanceService;
 use App\Domain\Charges\Enums\ChargeStatus;
 use App\Filament\Owner\Resources\Cobros\MisCobrosResource;
+use App\Support\OwnerChargePresentation;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Enums\Width;
@@ -82,8 +83,8 @@ class ListMisCobros extends ListRecords
             foreach ($query->lazy(200) as $charge) {
                 $row = [
                     $charge->id,
-                    $charge->description ?? $charge->expense?->title ?? 'Cobro',
-                    $charge->expense?->category?->name ?? '',
+                    OwnerChargePresentation::concept($charge),
+                    OwnerChargePresentation::category($charge) ?? '',
                     $charge->due_date?->format('Y-m-d') ?? '',
                     $charge->amount,
                     MisCobrosResource::statusLabel($charge->status),
