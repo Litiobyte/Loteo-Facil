@@ -67,11 +67,6 @@ class MisCobrosResource extends Resource
         return $schema->components([]);
     }
 
-    public static function infolist(Schema $schema): Schema
-    {
-        return ViewCobro::buildInfolist($schema);
-    }
-
     public static function table(Table $table): Table
     {
         return $table

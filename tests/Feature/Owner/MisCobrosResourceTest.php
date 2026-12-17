@@ -7,12 +7,21 @@ use App\Domain\Expenses\Enums\ExpenseDistributionType;
 use App\Filament\Owner\Resources\Cobros\MisCobrosResource;
 use App\Filament\Owner\Resources\Cobros\Pages\ListMisCobros;
 use App\Filament\Owner\Resources\Cobros\Pages\ViewCobro;
+use App\Livewire\DocumentManager;
+use App\Models\Collection;
+use App\Models\CollectionAllocation;
+use App\Models\Document;
+use App\Models\Documentable;
+use App\Models\DocumentType;
 use App\Models\PartnerCharge;
+use App\Models\PartnerChargeConsolidationLink;
 use App\Models\Propietario;
 use App\Models\User;
 use App\Support\OwnerChargePresentation;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -117,11 +126,147 @@ class MisCobrosResourceTest extends TestCase
         [$user, $owner] = $this->createOwner();
         $charge = PartnerCharge::factory()->create([
             'propietario_id' => $owner->id,
+            'calculation_type' => ExpenseDistributionType::ProportionalByShares,
             'distribution_snapshot' => ['unit' => 'shares', 'base' => '12', 'total_base' => '120', 'quantity' => '12'],
         ]);
         $this->actingAs($user);
         Livewire::test(ViewCobro::class, ['record' => $charge->getRouteKey()])
-            ->assertSee('Cálculo Aplicado')->assertSee('Mi base congelada')->assertSee('shares');
+            ->assertSee('¿Cómo se calculó mi cobro?')->assertSee('Mis acciones al emitir')->assertSee('120')
+            ->assertDontSee('Mi base congelada')->assertDontSee('shares')->assertDontSee('fi-breadcrumbs', false);
+    }
+
+    public function test_pending_balance_card_is_yellow_for_debt_and_green_for_zero(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $this->actingAs($user);
+
+        foreach ([
+            [ChargeStatus::Pending, 0, 'cd-pending'],
+            [ChargeStatus::Partial, 500, 'cd-pending'],
+            [ChargeStatus::Paid, 1000, 'cd-highlight'],
+            [ChargeStatus::Cancelled, 0, 'cd-highlight'],
+            [ChargeStatus::Consolidated, 0, 'cd-highlight'],
+        ] as [$status, $paid, $colorClass]) {
+            $charge = PartnerCharge::factory()->create([
+                'propietario_id' => $owner->id, 'amount' => 1000, 'paid_amount' => $paid, 'status' => $status,
+            ]);
+            Livewire::test(ViewCobro::class, ['record' => $charge->id])
+                ->assertOk()->assertSee('cd-metric '.$colorClass, false)
+                ->assertDontSee('cd-metric '.($colorClass === 'cd-pending' ? 'cd-highlight' : 'cd-pending'), false);
+        }
+    }
+
+    public function test_detail_adapts_participation_without_reconstructing_missing_bases(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $this->actingAs($user);
+
+        foreach ([
+            [ExpenseDistributionType::ProportionalByEquivalentArea, ['base' => '5000', 'total_base' => '20000'], 'Mi superficie equivalente al emitir', '0,5 ha'],
+            [ExpenseDistributionType::ProportionalByHectares, [], 'Mis hectáreas al emitir', '2,5'],
+            [ExpenseDistributionType::EqualByPartner, ['base' => '1', 'total_base' => '8'], 'Propietarios considerados', '8'],
+            [ExpenseDistributionType::Manual, ['base' => '9000', 'total_base' => '10000'], 'Personalizada', 'El monto fue asignado de forma personalizada'],
+        ] as [$type, $snapshot, $label, $value]) {
+            $charge = PartnerCharge::factory()->create([
+                'propietario_id' => $owner->id, 'calculation_type' => $type,
+                'distribution_snapshot' => $snapshot,
+                'partner_hectares_at_moment' => '2.5', 'total_hectares_at_moment' => '10',
+            ]);
+            Livewire::test(ViewCobro::class, ['record' => $charge->id])
+                ->assertOk()->assertSee($label)->assertSee($value)
+                ->assertDontSee('Unidad de distribución')->assertDontSee('Notas de cálculo');
+        }
+
+        $charge = PartnerCharge::factory()->create([
+            'propietario_id' => $owner->id, 'calculation_type' => ExpenseDistributionType::ProportionalByShares,
+            'distribution_snapshot' => null, 'percentage_applied' => null, 'due_date' => null,
+        ]);
+        Livewire::test(ViewCobro::class, ['record' => $charge->id])->assertOk()
+            ->assertDontSee('Mis acciones al emitir')->assertDontSee('Total de acciones consideradas')
+            ->assertDontSee('Vencimiento:')->assertDontSee('Mi proporción del gasto');
+    }
+
+    public function test_detail_shows_only_confirmed_non_cancelled_payments_and_stored_balance(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $charge = PartnerCharge::factory()->create(['propietario_id' => $owner->id, 'amount' => 10000]);
+        foreach ([
+            ['confirmed', 'pending_application', 'Pago visible'],
+            ['pending', 'pending_application', 'Pago no confirmado'],
+            ['confirmed', 'cancelled', 'Pago cancelado'],
+        ] as [$confirmation, $status, $reference]) {
+            $payment = Collection::factory()->create([
+                'propietario_id' => $owner->id, 'amount' => 1000, 'confirmation_status' => $confirmation,
+                'status' => $status, 'reference' => $reference,
+            ]);
+            CollectionAllocation::factory()->create(['collection_id' => $payment->id, 'partner_charge_id' => $charge->id, 'amount' => 1000]);
+        }
+        $charge->update(['paid_amount' => 1000, 'status' => ChargeStatus::Partial]);
+        $this->actingAs($user);
+        Livewire::test(ViewCobro::class, ['record' => $charge->id])->assertOk()
+            ->assertSee('Pago visible')->assertDontSee('Pago no confirmado')->assertDontSee('Pago cancelado')
+            ->assertSee('9.000')->assertSee('1.000')->assertSee('Mis pagos aplicados');
+        $this->assertSame('1000.00', $charge->fresh()->paid_amount);
+    }
+
+    public function test_consolidated_and_cancelled_details_do_not_present_transferred_balance_as_debt_or_payment(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $source = PartnerCharge::factory()->create(['propietario_id' => $owner->id, 'amount' => 1500, 'status' => ChargeStatus::Consolidated]);
+        $target = PartnerCharge::factory()->create([
+            'propietario_id' => $owner->id, 'expense_id' => null, 'charge_type' => 'balance_consolidation',
+            'amount' => 1500, 'consolidation_year' => 2026, 'consolidation_month' => 11,
+        ]);
+        PartnerChargeConsolidationLink::create(['source_charge_id' => $source->id, 'consolidated_charge_id' => $target->id, 'transferred_amount' => 1500]);
+        $this->actingAs($user);
+        Livewire::test(ViewCobro::class, ['record' => $source->id])->assertOk()
+            ->assertSee('Este saldo se trasladó a otro cobro')->assertSee('No significa que haya sido pagado.');
+        Livewire::test(ViewCobro::class, ['record' => $target->id])->assertOk()
+            ->assertSee('Cobros que componen este saldo')->assertSee(OwnerChargePresentation::concept($source))
+            ->assertDontSee('¿Cómo se calculó mi cobro?');
+        $cancelled = PartnerCharge::factory()->create(['propietario_id' => $owner->id, 'status' => ChargeStatus::Cancelled]);
+        Livewire::test(ViewCobro::class, ['record' => $cancelled->id])->assertOk()->assertSee('Este cobro está cancelado');
+        $opening = PartnerCharge::factory()->create(['propietario_id' => $owner->id, 'expense_id' => null, 'charge_type' => 'opening_balance']);
+        Livewire::test(ViewCobro::class, ['record' => $opening->id])->assertOk()
+            ->assertSee('saldo anterior registrado')->assertDontSee('¿Cómo se calculó mi cobro?');
+    }
+
+    public function test_detail_reuses_authorized_documents_and_protects_preview_and_download(): void
+    {
+        Storage::fake('documents');
+        [$user, $owner] = $this->createOwner();
+        $charge = PartnerCharge::factory()->create(['propietario_id' => $owner->id]);
+        $type = DocumentType::create(['name' => 'Comprobante']);
+        $documents = [];
+        foreach (['owner', 'admin', 'expense'] as $visibility) {
+            $path = 'communities/1/documents/'.Str::uuid().'.pdf';
+            Storage::disk('documents')->put($path, '%PDF-1.4');
+            $document = Document::create([
+                'document_type_id' => $type->id, 'original_name' => "respaldo-{$visibility}.pdf",
+                'stored_name' => basename($path), 'disk' => 'documents', 'file_path' => $path,
+                'mime_type' => 'application/pdf', 'file_size' => 8, 'uploaded_by' => $user->id, 'visibility' => $visibility === 'expense' ? 'owner' : $visibility,
+            ]);
+            Documentable::create([
+                'document_id' => $document->id,
+                'documentable_type' => $visibility === 'expense' ? $charge->expense->getMorphClass() : PartnerCharge::class,
+                'documentable_id' => $visibility === 'expense' ? $charge->expense_id : $charge->id,
+            ]);
+            $documents[$visibility] = $document;
+        }
+        $this->actingAs($user);
+        Livewire::test(ViewCobro::class, ['record' => $charge->id])->assertOk()
+            ->assertSeeLivewire(DocumentManager::class)->assertSee('respaldo-owner.pdf')->assertDontSee('respaldo-admin.pdf')->assertDontSee('respaldo-expense.pdf')
+            ->assertSee('Vista previa')->assertSee('Descargar')->assertDontSee('Subir archivos');
+        Livewire::test(DocumentManager::class, ['entity' => $charge, 'moduleKey' => 'finanzas', 'readOnly' => true])
+            ->call('previewDocument', $documents['owner']->id)->assertSet('preview.name', 'respaldo-owner.pdf');
+        foreach (['preview', 'download'] as $mode) {
+            $this->get(route('documents.file', [$documents['owner'], $mode]))->assertOk();
+            $this->get(route('documents.file', [$documents['admin'], $mode]))->assertForbidden();
+            $this->get(route('documents.file', [$documents['expense'], $mode]))->assertForbidden();
+        }
+        [$otherUser] = $this->createOwner();
+        $this->actingAs($otherUser);
+        $this->get(route('documents.file', [$documents['owner'], 'download']))->assertForbidden();
     }
 
     public function test_scope_only_returns_authenticated_owner_charges(): void
