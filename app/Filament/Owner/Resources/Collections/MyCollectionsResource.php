@@ -5,6 +5,7 @@ namespace App\Filament\Owner\Resources\Collections;
 use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
+use App\Domain\Collections\Services\OwnerCollectionService;
 use App\Filament\Components\DateShortcuts;
 use App\Filament\Components\EnhancedDatePicker;
 use App\Filament\Forms\ChileanNumberInput;
@@ -16,6 +17,7 @@ use App\Filament\Tables\Filters\DateRangeFilter;
 use App\Models\Collection;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -183,6 +185,7 @@ class MyCollectionsResource extends Resource
                     ]))
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Cerrar'),
+                static::deletePaymentAction(),
             ])
             ->emptyStateHeading('Sin pagos registrados')
             ->emptyStateDescription('Cuando registremos pagos asociados a tus cobros, aparecerán aquí.');
@@ -211,7 +214,20 @@ class MyCollectionsResource extends Resource
 
     public static function canDelete(Model $record): bool
     {
-        return false;
+        return $record instanceof Collection
+            && app(OwnerCollectionService::class)->canDelete($record, Auth::user());
+    }
+
+    public static function deletePaymentAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->label('Eliminar')
+            ->authorize(fn (Collection $record): bool => static::canDelete($record))
+            ->requiresConfirmation()
+            ->modalHeading('Eliminar pago')
+            ->modalDescription('Se eliminará este pago no aprobado. Esta acción no se puede deshacer.')
+            ->successNotificationTitle('Pago eliminado')
+            ->using(fn (Collection $record): bool => app(OwnerCollectionService::class)->delete($record, Auth::user()));
     }
 
     public static function canView(Model $record): bool

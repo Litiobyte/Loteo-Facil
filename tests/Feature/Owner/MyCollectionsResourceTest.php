@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Owner;
 
+use App\Domain\Collections\Enums\CollectionConfirmationStatus;
 use App\Domain\Collections\Enums\CollectionMethod;
 use App\Domain\Collections\Enums\CollectionStatus;
+use App\Domain\Collections\Services\OwnerCollectionService;
 use App\Filament\Owner\Resources\Collections\MyCollectionsResource;
 use App\Filament\Owner\Resources\Collections\Pages\CreateCollection;
 use App\Filament\Owner\Resources\Collections\Pages\ListMyCollections;
+use App\Filament\Owner\Resources\Collections\Pages\ViewCollection;
 use App\Models\Collection;
 use App\Models\CollectionAllocation;
 use App\Models\PartnerCharge;
@@ -16,6 +19,7 @@ use Filament\Facades\Filament;
 use Filament\Support\Enums\Width;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -155,7 +159,7 @@ class MyCollectionsResourceTest extends TestCase
         $this->assertSame(0, MyCollectionsResource::getEloquentQuery()->count());
     }
 
-    public function test_owner_can_submit_payments_but_cannot_edit_or_delete_them(): void
+    public function test_owner_can_submit_payments_but_cannot_edit_or_delete_approved_payments(): void
     {
         [$user, $owner] = $this->createOwner();
         $payment = Collection::factory()->create(['propietario_id' => $owner->id]);
@@ -165,6 +169,133 @@ class MyCollectionsResourceTest extends TestCase
         $this->assertTrue(MyCollectionsResource::canCreate());
         $this->assertFalse(MyCollectionsResource::canEdit($payment));
         $this->assertFalse(MyCollectionsResource::canDelete($payment));
+    }
+
+    public function test_owner_can_delete_own_pending_and_rejected_payments_from_history(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $pending = Collection::factory()->submittedByOwner()->create(['propietario_id' => $owner->id]);
+        $rejected = Collection::factory()->rejected()->create(['propietario_id' => $owner->id]);
+        $this->actingAs($user);
+
+        foreach ([$pending, $rejected] as $payment) {
+            $this->assertTrue(MyCollectionsResource::canDelete($payment));
+            $this->assertFalse(MyCollectionsResource::canEdit($payment));
+
+            Livewire::test(ListMyCollections::class)
+                ->assertTableActionVisible('delete', $payment)
+                ->callTableAction('delete', $payment)
+                ->assertHasNoErrors();
+
+            $this->assertModelMissing($payment);
+        }
+    }
+
+    public function test_owner_can_delete_pending_payment_from_detail(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $payment = Collection::factory()->submittedByOwner()->create(['propietario_id' => $owner->id]);
+        $this->actingAs($user);
+
+        Livewire::test(ViewCollection::class, ['record' => $payment->getRouteKey()])
+            ->callAction('delete')
+            ->assertHasNoErrors()
+            ->assertRedirect(MyCollectionsResource::getUrl('index'));
+
+        $this->assertModelMissing($payment);
+    }
+
+    public function test_owner_cannot_delete_approved_admin_created_cancelled_or_foreign_payments(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $approved = Collection::factory()->submittedByOwner()->create(['propietario_id' => $owner->id]);
+        $approved->update(['confirmation_status' => CollectionConfirmationStatus::Confirmed]);
+        $adminCreated = Collection::factory()->pendingConfirmation()->create(['propietario_id' => $owner->id]);
+        $cancelled = Collection::factory()->submittedByOwner()->cancelled()->create(['propietario_id' => $owner->id]);
+        $other = Collection::factory()->submittedByOwner()->create();
+        $this->actingAs($user);
+
+        foreach ([$approved, $adminCreated, $cancelled, $other] as $payment) {
+            $this->assertFalse(MyCollectionsResource::canDelete($payment));
+
+            try {
+                app(OwnerCollectionService::class)->delete($payment, $user);
+                $this->fail('Se permitió eliminar un pago protegido.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('payment', $exception->errors());
+            }
+
+            $this->assertModelExists($payment);
+        }
+
+        Livewire::test(ListMyCollections::class)
+            ->assertTableActionHidden('delete', $approved)
+            ->assertTableActionHidden('delete', $adminCreated)
+            ->assertTableActionHidden('delete', $cancelled)
+            ->assertCanNotSeeTableRecords([$other]);
+        $this->assertModelExists($approved);
+        $this->assertModelExists($other);
+    }
+
+    public function test_deletion_rechecks_approval_after_confirmation_modal_was_opened(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $payment = Collection::factory()->submittedByOwner()->create(['propietario_id' => $owner->id]);
+        $this->actingAs($user);
+        $page = Livewire::test(ListMyCollections::class)->mountTableAction('delete', $payment);
+
+        $payment->update(['confirmation_status' => CollectionConfirmationStatus::Confirmed]);
+        $page->callMountedTableAction();
+
+        $this->assertModelExists($payment);
+        $this->assertSame(CollectionConfirmationStatus::Confirmed, $payment->fresh()->confirmation_status);
+    }
+
+    public function test_service_reloads_payment_before_deleting_and_rejects_applied_payments(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $payment = Collection::factory()->submittedByOwner()->create(['propietario_id' => $owner->id]);
+        $stalePayment = $payment->fresh();
+        $payment->update(['confirmation_status' => CollectionConfirmationStatus::Confirmed]);
+
+        try {
+            app(OwnerCollectionService::class)->delete($stalePayment, $user);
+            $this->fail('Se eliminó un pago aprobado usando un estado anterior.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('payment', $exception->errors());
+        }
+
+        $this->assertModelExists($payment);
+
+        $applied = Collection::factory()->submittedByOwner()->partiallyApplied()->create(['propietario_id' => $owner->id]);
+        $this->expectException(ValidationException::class);
+        app(OwnerCollectionService::class)->delete($applied, $user);
+    }
+
+    public function test_owner_cannot_delete_payment_with_allocations_even_if_totals_are_zero(): void
+    {
+        [$user, $owner] = $this->createOwner();
+        $payment = Collection::factory()->submittedByOwner()->create(['propietario_id' => $owner->id, 'amount' => 10000]);
+        $charge = PartnerCharge::factory()->create(['propietario_id' => $owner->id, 'amount' => 10000]);
+        $allocation = CollectionAllocation::factory()->create([
+            'collection_id' => $payment->id,
+            'partner_charge_id' => $charge->id,
+            'amount' => 1000,
+        ]);
+        $this->actingAs($user);
+
+        $this->assertFalse(MyCollectionsResource::canDelete($payment));
+
+        try {
+            app(OwnerCollectionService::class)->delete($payment, $user);
+            $this->fail('Se permitió eliminar un pago con aplicaciones.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('payment', $exception->errors());
+        }
+
+        $this->assertModelExists($payment);
+        $this->assertModelExists($allocation);
+        $this->assertSame('0.00', $charge->fresh()->paid_amount);
     }
 
     public function test_can_view_only_own_payment(): void

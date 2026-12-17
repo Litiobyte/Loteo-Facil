@@ -23,7 +23,10 @@ class ViewCollection extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return [];
+        return [
+            MyCollectionsResource::deletePaymentAction()
+                ->successRedirectUrl(MyCollectionsResource::getUrl('index')),
+        ];
     }
 
     public static function buildInfolist(Schema $schema): Schema
