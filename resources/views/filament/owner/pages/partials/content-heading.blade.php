@@ -1,4 +1,6 @@
 <style>
+    .owner-page-inset { padding: 26px; }
+    @media (max-width: 640px) { .owner-page-inset { padding: 0; } }
     .owner-content-heading { display: flex; align-items: center; gap: 14px; min-width: 0; color: #17233b; }
     .owner-content-heading-icon { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 15px; background: #e9f6ed; color: #168044; flex-shrink: 0; }
     .owner-content-heading .owner-content-heading-icon svg { width: 28px; height: 28px; }

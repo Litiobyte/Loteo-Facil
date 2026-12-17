@@ -10,6 +10,11 @@ class ListCommunications extends ListRecords
 {
     protected static string $resource = CommunicationResource::class;
 
+    public function getPageClasses(): array
+    {
+        return [...parent::getPageClasses(), 'owner-page-inset'];
+    }
+
     public function getHeader(): ?View
     {
         return view('filament.owner.pages.partials.content-heading', [

@@ -18,6 +18,11 @@ class ListMyShares extends ListRecords
 
     protected string $view = 'filament.owner.pages.mis-participacion';
 
+    public function getPageClasses(): array
+    {
+        return [...parent::getPageClasses(), 'owner-page-inset'];
+    }
+
     public function getHeader(): ?View
     {
         return view('filament.owner.pages.partials.content-heading', [

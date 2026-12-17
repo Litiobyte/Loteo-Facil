@@ -66,6 +66,17 @@ class PanelNavigationTest extends TestCase
         $document = new \DOMDocument;
         @$document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent());
         $xpath = new \DOMXPath($document);
+        if (in_array($resource, [ShareHoldingResource::class, CommunicationResource::class, DocumentResource::class], true)) {
+            $this->assertCount(1, $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " fi-page ") and contains(concat(" ", normalize-space(@class), " "), " owner-page-inset ")]'));
+            $response->assertSee('.owner-page-inset { padding: 26px; }', escape: false)
+                ->assertSee('@media (max-width: 640px) { .owner-page-inset { padding: 0; } }', escape: false);
+        }
+
+        if ($resource === Dashboard::class) {
+            $response->assertSee('padding: 26px; border-radius: 16px;', escape: false)
+                ->assertSee('.owner-dashboard { padding: 0; }', escape: false);
+        }
+
         $headings = $xpath->query('//div[@class="owner-content-heading" or @class="od-title-line"]');
 
         $this->assertCount(1, $headings);

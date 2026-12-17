@@ -3,7 +3,7 @@
         --od-green: #12813d; --od-green-dark: #09632e; --od-green-bg: #eaf7ef;
         --od-ink: #122033; --od-muted: #66758b; --od-line: #e3e8ee;
         --od-bg: #f6f8f9; --od-surface: #fff; --od-amber: #a25e08; --od-amber-bg: #fff5df; --od-red: #bd3b38;
-        color: var(--od-ink); background: var(--od-bg); padding: 24px; border-radius: 16px;
+        color: var(--od-ink); background: var(--od-bg); padding: 26px; border-radius: 16px;
         font-size: 14px; line-height: 1.5; min-width: 0;
     }
     .dark .owner-dashboard {
@@ -75,7 +75,7 @@
     .od-quick a span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--od-green-bg); color: var(--od-green-dark); flex-shrink: 0; }
     @media (max-width: 1200px) { .od-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .od-main { grid-template-columns: 1fr; } }
     @media (max-width: 650px) {
-        .owner-dashboard { padding: 14px; }
+        .owner-dashboard { padding: 0; }
         .owner-dashboard h1 { font-size: 24px; }
         .od-controls { font-size: 12px; }
         .od-stats, .od-main, .od-column { gap: 10px; }
